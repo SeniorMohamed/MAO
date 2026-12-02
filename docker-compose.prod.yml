@@ -1,0 +1,64 @@
+# AI Company — Phase 7 production compose profile.
+#
+# This file is the PRODUCTION profile only. The dev profile stays in
+# docker-compose.yml (bind-mounted source, port 8000, no hardening).
+# Phase 7 ends at "ready to deploy": this file is NOT run against
+# any live host in Phase 7, and no host, domain or cloud resource
+# exists yet — deployment is a separate step after Mohamed's
+# morning review.
+#
+# Hardening in this profile:
+# - restart: unless-stopped (the API comes back after a host reboot).
+# - user: 10001:10001 — non-root. The image runs uvicorn only; no
+#   root privilege is needed (verified: the app binds 8000, writes
+#   nothing to its own filesystem when PYTHONDONTWRITEBYTECODE=1).
+# - read_only: true — the root filesystem is read-only; /tmp is a
+#   tmpfs so the process still has scratch space.
+# - No host network (network_mode is never set): the default bridge
+#   network only, port 8000 published explicitly.
+# - No bind-mounted source: the image is baked at build time
+#   (infrastructure/docker/Dockerfile.api copies apps/ + core/).
+#   The dev bind-mounts are deliberately absent here.
+# - healthcheck on /health (liveness). Readiness
+#   (/api/v1/health/ready) is checked by the runbook and by the
+#   operator, not by the container healthcheck, because readiness
+#   is tenant-scoped state, not process liveness.
+# - env_file: none. Secrets reach the container as environment
+#   variables passed by the operator at deploy time
+#   (e.g. `SUPABASE_URL=... docker compose -f
+#   docker-compose.prod.yml up -d`), never as a file in the repo
+#   and never baked into the image. A real key in this file or
+#   the repo is a deployment blocker (see
+#   docs/PRODUCTION_CHECKLIST.md).
+#
+# Docker test status (Phase 7, recorded honestly): the `docker`
+# CLI is NOT installed on this VM, so this file was validated by
+# YAML parse + the unit tests in tests/unit/test_production_config.py
+# only — it was NOT built or run. Build/run it on the deployment
+# host before the first deploy, and record the result in the
+# runbook's deploy log.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.api
+    image: ai-company-api:phase7
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    ports:
+      - "8000:8000"
+    environment:
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      - PYTHONDONTWRITEBYTECODE=1
+      - AI_COMPANY_STORE_BACKEND=in-memory
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    command: uvicorn apps.api.main:app --host 0.0.0.0 --port 8000

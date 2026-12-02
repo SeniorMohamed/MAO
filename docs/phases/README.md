@@ -40,3 +40,38 @@ before the next, one commit per phase, push verified with
    production scope/hosting, whether to activate n8n notifications,
    whether to wire the live Supabase project into the API
    (currently SQL-only migrations + seeds, applied 2026-12-02).
+
+## Phases 0–7 — verified SHAs + test counts (morning review)
+
+| Phase | Commit (short SHA) | Tests passed |
+|---|---|---|
+| 1 — Company Core | `afe2e54` | not recorded |
+| 2 — Task Engine | `1e59481` | 63 |
+| 3 — Provider Adapters (mock only) | `e246716` | 87 |
+| 4 — ACCP/1.0 | `a9c13b1` | 146 |
+| 5 — Policy Engine | `cba9282` | 176 |
+| 6 — Observability (read-only) | `1b3c2b4` | 189 |
+| 7 — Production readiness (no deploy) | (SHA verified via `git ls-remote origin HEAD` after push — recorded in the Phase 7 morning-review report) | 203 |
+
+Full SHAs: `git log --format='%H %s'` in the repo. Secrets grep
+clean before every push (Phase 7: clean — only hit a `<redacted>`
+test fixture; see `docs/phases/phase7-production.md`).
+
+### What was deliberately NOT done (all phases)
+No live deploy, no real adapters, no n8n activation, no public
+dashboard, no second approver, no money spent, no domain, no
+cloud resource. Migrations 003 + 004 still SQL only, unapplied
+on live Supabase.
+
+### Open decisions still waiting on Mohamed
+- Pilot project (open since Phase 0).
+- Production scope/hosting (open since Phase 0 — Phase 7 prepared
+  the profile, it did not choose the host).
+- Whether to activate n8n notifications.
+- Whether to wire the live Supabase project into the API
+  (currently in-memory store + tenant header).
+- Migrations 003 + 004 still unapplied on live DB (human step,
+  Supabase SQL Editor).
+- Level-1 auto-close question from Phase 5: whether a level-1
+  task may close without a recorded Mohamed decision (currently
+  it still closes through the Phase 2 close path).

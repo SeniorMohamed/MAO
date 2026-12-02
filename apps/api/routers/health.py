@@ -20,6 +20,8 @@ the caller's organization. No writes, no policy decision, no
 secrets — agent rows carry no session, token or credential.
 """
 
+import os
+
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Request
@@ -45,6 +47,47 @@ def _parse_dt(value):
 
 def _store(request: Request) -> Store:
     return request.app.state.store
+
+
+@router.get("/health/ready")
+async def readiness(request: Request):
+    """Readiness — GET /api/v1/health/ready (Phase 7).
+
+    Liveness is /health (the process answers). Readiness answers
+    "can this API serve traffic": it verifies the API can reach
+    its store. In dev the store is in-memory (Phase 1); when the
+    Supabase wiring lands (human decision, NOT Phase 7) this check
+    must query the live database instead and return 503 while it
+    is unreachable.
+
+    No tenant header: load balancers and the prod healthcheck call
+    it without one. It returns counts only, never record contents.
+    """
+    store = _store(request)
+    backend = os.environ.get("AI_COMPANY_STORE_BACKEND", "in-memory")
+    try:
+        orgs = len(store.organizations)
+        agents = len(store.agents)
+        tasks = len(store.tasks)
+        # The seeded organization must be present: an empty store
+        # means seeding failed and the API is not ready to serve.
+        ready = orgs >= 1
+    except Exception:
+        ready = False
+        orgs = agents = tasks = 0
+    body = {
+        "status": "ready" if ready else "not_ready",
+        "store_backend": backend,
+        "store_reachable": ready,
+        "organizations": orgs,
+        "agents": agents,
+        "tasks": tasks,
+        "checked_at": utcnow(),
+    }
+    if not ready:
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=503, content=body)
+    return body
 
 
 @router.get("/health/agents")

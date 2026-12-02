@@ -1,7 +1,10 @@
 # Phase 7 — Production Deployment — Design Note
 
-Status: DESIGN ONLY. Written while Phase 2 is being built in the same repo.
-Do not implement until Phase 6 is pushed and green.
+Status: IMPLEMENTED 2026-12-02 (see "Implemented" below).
+Written while Phase 2 is being built in the same repo.
+Do not implement until Phase 6 is pushed and green. — Done:
+Phase 6 was at 1b3c2b4, green (189 pytest), before this build
+started.
 
 ## Source of truth
 - `docs/DEPLOYMENT.md` (Phase 1: local only), `docker-compose.yml`
@@ -68,6 +71,74 @@ Do not implement until Phase 6 is pushed and green.
 - Repo-wide secrets grep clean (`grep -ri` for key/token/secret/
   password across non-`.git` files, excluding `.env.example`
   placeholders and docs that name the concept).
+
+## Implemented (2026-12-02, Phase 7)
+
+1. **Prod compose** (`docker-compose.prod.yml`): API only,
+   restart `unless-stopped`, user `10001:10001` (non-root),
+   `read_only: true` + `/tmp` tmpfs, no host network, no
+   bind-mounted source, healthcheck on `/health` (python
+   urllib, 30s interval / 5s timeout / 3 retries / 10s start
+   period). Dev profile `docker-compose.yml` unchanged.
+   Docker test status: NOT Docker-tested — the `docker` CLI is
+   not installed on the build VM. Validated by YAML parse +
+   unit tests only; build/run on the deployment host first.
+2. **Readiness** (`GET /api/v1/health/ready`, `apps/api/routers/
+   health.py`): `{"status": "ready", "store_backend":
+   "in-memory", "store_reachable": true, ...}`; 503 while the
+   store is unreachable. No tenant header (load balancers call
+   it unauthenticated). App version bumped to `0.7.0-phase7`.
+3. **Backup/restore** (`infrastructure/deployment/BACKUP_RESTORE.md`):
+   9 core tables + `task_assignments`/`execution_locks` (003)
+   + `CONSUMED` (004); restore order 001 → 002 → seed → 003 →
+   004 → data; RLS re-check SQL. No backup run in Phase 7.
+   Export command validated as far as possible without live
+   credentials: `pg_dump` 16 accepts the flags/table list
+   (fails only at connection to the dummy host); the table list
+   is asserted against the migrations by
+   `tests/unit/test_production_config.py`.
+4. **Security checklist** (`docs/PRODUCTION_CHECKLIST.md`):
+   RLS verified live (Phase 1); secrets grep clean; no
+   service-role key in the repo; tenant isolation 404-not-403;
+   activity_log append-only; approval Mohamed-only; n8n
+   DISABLED; dashboard not public. OPEN items (owner Mohamed):
+   migrations 003+004 unapplied, Supabase Auth unwired,
+   prod compose untested in Docker, alert thresholds unapproved.
+5. **Scaling** (`docs/SCALING.md`): split points (API / Task
+   Engine / Adapters / ACCP / Policy Engine); scales first:
+   Task Engine workers, then adapters; does NOT scale by adding
+   agents: approvals — one human.
+6. **Runbook** (`docs/RUNBOOK.md`): start/stop/restart, unpause,
+   verify-after-restart, stuck-task recovery, stop-everything.
+   **Correction to this design note:** the note said
+   "BLOCKED → REWORK → reassign". That path does NOT exist in
+   the frozen 10-state machine (REWORK comes only from
+   IN_QA_REVIEW / AWAITING_APPROVAL). The runbook uses the real
+   path: BLOCKED → TASK_UNBLOCKED → ASSIGNED → claim →
+   IN_PROGRESS, or release → READY → reassign, or Mohamed-only
+   cancel. The state machine was NOT changed to fit the note.
+7. **Monitoring** (`infrastructure/monitoring/README.md`):
+   what to watch (error rate, lease expiries, blocked-task age,
+   pending approvals, heartbeat staleness) + proposed alert
+   thresholds for Mohamed to approve (nothing alerts until he
+   does).
+
+Tests: **203 passed, 0 failed** (189 baseline + 14 new: 10
+production-config, 4 runbook smoke). Uvicorn smoke test on port
+8123: `/health` 200 (version `0.7.0-phase7`),
+`/api/v1/health/ready` 200 (`ready`, in-memory, 6 agents),
+`/api/v1/health/agents` 200 (6 agents, all heartbeat-stale
+before any heartbeat, as seeded), `/dashboard/` 200.
+Secrets grep clean before push (only hit: a `<redacted>` test
+fixture; webhook paths and the public Supabase project ref are
+not credentials).
+
+Deliberately NOT done (as designed): no deployment to any
+production host, no cloud resource created, no domain bought,
+no money spent; no n8n activation, no dashboard made public,
+no real account linked; no change to governance, approvers, or
+the state machine. Migrations 003 + 004 NOT executed (SQL only,
+live Supabase untouched).
 
 ## Gate — end of Phases 0–7
 Full pytest green, commit "Phase 7: Production readiness (no deploy)",

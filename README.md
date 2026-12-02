@@ -1,4 +1,4 @@
-# AI Company — Phase 6: Observability (read-only)
+# AI Company — Phase 7: Production readiness (no deploy)
 
 A centrally orchestrated, human-governed organization of specialized
 AI agents (SPEC-1.0, frozen in `../your_files/ai-company-phase0-spec/`).
@@ -9,7 +9,9 @@ the per-agent permission matrix is no longer data only, approvals
 gate execution, and every policy decision is audited; Phase 6 adds
 read-only observability — dashboard, Telegram notifications, n8n
 notification workflows (all disabled), and an agent health
-endpoint.
+endpoint; Phase 7 prepares production deployment — prod compose
+profile, readiness checks, backup/restore notes, security
+checklist, scaling notes, runbook. **Nothing is deployed.**
 
 > **Live:** GitHub `SeniorMohamed/ai-company` (main) and Supabase
 > project `ai-company` (ref `ghfykegohoakwrbnvkei`, eu-west-1) hold
@@ -218,12 +220,58 @@ endpoint.
   buttons — approval stays a recorded API decision by Mohamed
   (Phase 5); no new user accounts or roles.
 
+## What Phase 7 is
+
+- **Production compose profile** (`docker-compose.prod.yml`):
+  API only, restart `unless-stopped`, non-root user
+  `10001:10001`, read-only root filesystem + `/tmp` tmpfs, no
+  host network, no bind-mounted source, healthcheck on
+  `/health`. Dev profile (`docker-compose.yml`) unchanged.
+  NOT Docker-tested: no Docker CLI on the build VM (YAML parse
+  + unit tests only — build/run on the deployment host first).
+- **Readiness** (`GET /api/v1/health/ready`): verifies the API
+  can reach its store (`store_backend: in-memory` in dev;
+  503 while unreachable). Liveness stays `GET /health`.
+  App version `0.7.0-phase7`.
+- **Security checklist** (`docs/PRODUCTION_CHECKLIST.md`): RLS
+  verified live (Phase 1); secrets grep clean; no service-role
+  key in the repo; tenant isolation 404-not-403; activity_log
+  append-only; approval Mohamed-only; n8n DISABLED; dashboard
+  not public. OPEN (owner Mohamed): migrations 003+004
+  unapplied, Supabase Auth unwired, prod compose untested in
+  Docker, alert thresholds unapproved.
+- **Backup/restore** (`infrastructure/deployment/BACKUP_RESTORE.md`):
+  export command, 9 core tables + 003/004 additions, restore
+  order 001 → 002 → seed → 003 → 004 → data, RLS re-check SQL.
+  No backup run in Phase 7.
+- **Scaling** (`docs/SCALING.md`): split points already in the
+  skeleton (API / Task Engine / Adapters / ACCP / Policy
+  Engine); scales first: Task Engine workers, then adapters;
+  does NOT scale by adding agents: approvals — one human.
+- **Runbook** (`docs/RUNBOOK.md`): start/stop/restart, unpause,
+  verify-after-restart, stuck-task recovery, stop-everything.
+  Correction recorded there: the design note's
+  "BLOCKED → REWORK → reassign" does not exist in the frozen
+  10-state machine — the real path is BLOCKED → ASSIGNED →
+  claim (or release → READY → reassign, or Mohamed-only cancel).
+- **Monitoring** (`infrastructure/monitoring/README.md`): what to
+  watch (error rate, lease expiries, blocked-task age, pending
+  approvals, heartbeat staleness) + proposed alert thresholds
+  for Mohamed to approve.
+- **Deliberately NOT in Phase 7:** no deployment to any
+  production host, no cloud resource created, no domain bought,
+  no money spent; no n8n activation, no dashboard made public,
+  no real account linked; no change to governance, approvers, or
+  the state machine to make deployment easier. Phase 7 ends at
+  "ready to deploy".
+
 ## What is deliberately NOT built
 
 - Provider execution / adapters, any real Muse/Hermes/OpenAI account
   — **Phase 3 is mock only**; a real account needs a human decision
   and credentials held outside the repo.
-- Any deployment, domain or hosting — **Phase 7**.
+- Any deployment, domain or hosting — **Phase 7 prepares it; nothing
+  is deployed**.
 
 ## Run locally
 
@@ -255,32 +303,47 @@ curl -H "X-Organization-Id: ea66e488-abf7-5321-85f5-8592bb0464a0" \
 Tests use a fresh in-memory app per test module; no network, no
 database, no credentials.
 
+## Phases 0–7 status
+
+| Phase | Status | Tests |
+|---|---|---|
+| 0 — Spec (SPEC-1.0) | Frozen | — |
+| 1 — Company Core | Implemented, live on GitHub + Supabase (001+002+seed) | count not recorded |
+| 2 — Task Engine | Implemented | 63 |
+| 3 — Provider Adapters (mock only) | Implemented | 87 |
+| 4 — ACCP/1.0 | Implemented | 146 |
+| 5 — Policy Engine | Implemented | 176 |
+| 6 — Observability (read-only) | Implemented | 189 |
+| 7 — Production readiness (no deploy) | Implemented — **ready to deploy, NOT deployed** | 203 |
+
+**What is live vs not:** live = the GitHub repo
+(`SeniorMohamed/ai-company`, main) and the Supabase project
+`ai-company` (migrations 001+002+seed only). NOT live = the API
+(local only), the dashboard (local only, served by the API),
+the Telegram bot (no polling/webhook), the n8n workflows (all
+DISABLED), any production host, domain, or real provider account.
+Migrations 003 + 004 are SQL only, unapplied on live Supabase.
+
 ## The next gate — human decisions required
 
-Phase 2 is accepted **only after human review** (Mohamed reviews in
-the morning). After acceptance:
+Phases 0–7 are complete. **Nothing after Phase 7 runs without
+Mohamed's explicit go-ahead.** He reviews everything in the
+morning and decides:
 
-1. **Migration 003** — a human applies
-   `database/migrations/003_task_assignments_locks.sql` in the
-   Supabase SQL Editor and verifies the two new tables.
-2. **Pilot project** — the first real project and which agent starts
-   it (still open since Phase 0; needed before Phase 3).
-3. **Approver** — decided: Mohamed ONLY. Hermes in future acts only
-   through Mohamed, never as an approver on its own.
-
-Phase 3 (provider adapters, mock only) is implemented; it starts
-only on a human go-ahead for any real account. No real account is
-ever linked by a build step.
-
-Phase 4 (ACCP/1.0) is implemented and green (146 pytest, uvicorn
-smoke test on port 8123: /health + ACCP assign/ack round trip).
-Phase 5 (Governance & Policy Engine) is implemented and green
-(176 pytest, uvicorn smoke test on port 8123: /health + a
-forbidden-action attempt returning 403 with a POLICY_DENY audit
-row). Phase 6 (Observability, read-only) is implemented and green
-(189 pytest, uvicorn smoke test on port 8123: /health +
-`/api/v1/health/agents` + `/dashboard/` 200 + POST /dashboard/
-405). Next is Phase 7 (production) — see
-`docs/phases/phase7-*.md`. Nothing in Phase 6 is deployed,
-activated, or live: the n8n workflows are all exported DISABLED
-and the Telegram bot has no polling/webhook yet.
+1. **Pilot project** — the first real project and which agent
+   starts it (still open since Phase 0).
+2. **Production scope/hosting** — where the API runs (open
+   since Phase 0; Phase 7 prepared the profile, it did not
+   choose the host).
+3. **n8n activation** — whether to activate the six DISABLED
+   notification workflows (n8n UI, his decision).
+4. **Supabase Auth wiring** — whether to wire the live Supabase
+   project into the API (currently in-memory store + tenant
+   header; SQL-only migrations + seeds, applied 2026-12-02).
+5. **Migrations 003 + 004** — a human applies them in the
+   Supabase SQL Editor and verifies the tables/status.
+6. **Level-1 auto-close question (Phase 5)** — whether a
+   level-1 task may close without a recorded Mohamed decision
+   (currently it still closes through the Phase 2 close path).
+7. **Approver** — decided: Mohamed ONLY. Hermes in future acts
+   only through Mohamed, never as an approver on its own.

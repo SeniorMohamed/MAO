@@ -26,8 +26,8 @@ _DASHBOARD_DIR = pathlib.Path(__file__).resolve().parents[1] / "dashboard"
 
 
 def create_app(store: Store | None = None) -> FastAPI:
-    app = FastAPI(title="AI Company API", version="0.6.0-phase6",
-                  description="Phase 6 Observability (read-only) — SPEC-1.0. Local dev only.")
+    app = FastAPI(title="AI Company API", version="0.7.0-phase7",
+                  description="Phase 7 Production readiness (no deploy) — SPEC-1.0. Local dev only.")
     app.state.store = store or Store()
 
     @app.exception_handler(ApiError)
@@ -49,12 +49,12 @@ def create_app(store: Store | None = None) -> FastAPI:
     @app.get("/health")
     async def health():
         return {"status": "ok", "service": "ai-company-api",
-                "version": "0.6.0-phase6", "spec": "SPEC-1.0"}
+                "version": "0.7.0-phase7", "spec": "SPEC-1.0"}
 
     @app.get("/api/v1/health")
     async def health_v1():
         return {"status": "ok", "service": "ai-company-api",
-                "version": "0.6.0-phase6", "spec": "SPEC-1.0"}
+                "version": "0.7.0-phase7", "spec": "SPEC-1.0"}
 
     app.include_router(organizations.router, prefix="/api/v1", tags=["organizations"])
     app.include_router(departments.router, prefix="/api/v1", tags=["departments"])

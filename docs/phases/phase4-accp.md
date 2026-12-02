@@ -1,7 +1,8 @@
 # Phase 4 — ACCP/1.0 Communication — Design Note
 
-Status: DESIGN ONLY. Written while Phase 2 is being built in the same repo.
-Do not implement until Phase 3 is pushed and green.
+Status: IMPLEMENTED 2026-12-02 (commit pending push — see git log).
+All 7 build items done, 146 pytest green, uvicorn smoke test passed
+on port 8123 (/health + ACCP assign/ack round trip).
 
 ## Source of truth
 - SPEC-1.0 S2 (frozen) + `docs/ACCP.md`: envelope with 9 mandatory
@@ -77,3 +78,31 @@ Do not implement until Phase 3 is pushed and green.
 ## Gate to Phase 5
 Full pytest green, commit "Phase 4: ACCP/1.0 Communication",
 pushed to origin main, SHA verified via `git ls-remote origin HEAD`.
+
+## Implemented values (recorded 2026-12-02)
+
+- **ACK window = 15 minutes (the Phase 2 lease), NOT the provisional
+  5 minutes.** Phase 2 fixed the ACK deadline as the assignment
+  lease (`assign_task` sets `lease_until = now + 15 min`, comment
+  "ACK deadline"; `sweep_stale_leases` releases un-ACKed ASSIGNED
+  tasks to READY on lease expiry). Adopted per this note's own
+  instruction ("adopt Phase 2 lease/heartbeat numbers if Phase 2
+  fixed different ones"). See `protocols/accp/ack.py`.
+- **Heartbeat 60s, lease 15 min** — Phase 2 values, unchanged.
+  Lease renewal explicit only (heartbeat or TASK_PROGRESS).
+- **TASK_ASSIGN `lease_until` is authoritative from the Task
+  Engine** — a sender-supplied value is overwritten with the
+  assignment's lease; the delivered message always carries it.
+- **TASK_COMPLETED payload follows SPEC-1.0 S2 exactly**
+  (`artifact_refs[]` + `result_summary` + `evidence`); `result_ref`
+  accepted as an optional alias.
+- **Idempotency body hash excludes `message_id` and `created_at`**
+  (a resend carries a new message_id and may be re-stamped);
+  same key + same body → same result, same key + different body
+  → 409. Keys live in activity_log (migration 001 index).
+- **API additions beyond the 3 endpoints in this note:**
+  `POST /api/v1/accp/sweep` (Orchestrator-only) runs the
+  ACK-timeout + missed-heartbeat sweeps and delivers a
+  SYSTEM_ALERT per affected task.
+- **No phases 5–7 code touched.** Migration 003 still SQL only,
+  NOT executed on live Supabase.

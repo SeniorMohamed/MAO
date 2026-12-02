@@ -61,6 +61,9 @@ class Store:
         self.approvals: dict[str, dict] = {}
         # Append-only event log (in-memory mirror of activity_log).
         self.activity_log: list[dict] = []
+        # Phase 4 — ACCP messages (in-memory mirror of the SQL
+        # `messages` table; durable schema is migration 003, SQL only).
+        self.accp_messages: dict[str, dict] = {}
         # (org_id, endpoint, idempotency_key) -> (body_hash, status, payload)
         self._idempotency: dict[tuple, tuple] = {}
         self._seed()

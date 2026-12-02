@@ -154,6 +154,12 @@ class ApprovalDecisionIn(BaseModel):
         return v.upper()
 
 
+class AccpAckIn(BaseModel):
+    """POST /accp/messages/{id}/ack body (Phase 4)."""
+    accepted: bool
+    reason: str | None = None
+
+
 class HeartbeatIn(BaseModel):
     """Heartbeat body is intentionally empty-ish: the act of calling it
     is the heartbeat. Optional note is recorded nowhere durable in
@@ -230,6 +236,16 @@ def approval_view(row: dict) -> dict:
             "decided_at": row.get("decided_at"), "note": row.get("note"),
             "expires_at": row.get("expires_at"),
             "created_at": row["created_at"]}
+
+
+def message_view(row: dict) -> dict:
+    """ACCP message view (Phase 4): the wire envelope plus delivery
+    status. The envelope fields are exactly SPEC-1.0 S2's."""
+    out = dict(row["wire"])
+    out["organization_id"] = row["organization_id"]
+    out["status"] = row["status"]
+    out["delivered_at"] = row["created_at"]
+    return out
 
 
 def event_view(row: dict) -> dict:

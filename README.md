@@ -1,9 +1,12 @@
-# AI Company — Phase 3: Provider Adapters (mock only)
+# AI Company — Phase 4: ACCP/1.0 Communication
 
 A centrally orchestrated, human-governed organization of specialized
 AI agents (SPEC-1.0, frozen in `../your_files/ai-company-phase0-spec/`).
 Phase 1 built the Company Core; Phase 2 added the Task Engine;
-Phase 3 adds provider adapters — mock only, no real work runs yet.
+Phase 3 added provider adapters (mock only); Phase 4 adds the
+ACCP/1.0 communication protocol — every message between the system
+and an agent, or between agents, is one recorded ACCP message
+routed through the Orchestrator.
 
 > **Live:** GitHub `SeniorMohamed/ai-company` (main) and Supabase
 > project `ai-company` (ref `ghfykegohoakwrbnvkei`, eu-west-1) hold
@@ -75,12 +78,62 @@ Phase 3 adds provider adapters — mock only, no real work runs yet.
   Mohamed ONLY.
 - **10-state machine, RLS and approval model unchanged.**
 
+## What Phase 4 is
+
+- **Envelope** (`protocols/accp/envelope.py`): the 9 mandatory
+  fields exactly as SPEC-1.0 S2 names them — `protocol`,
+  `message_id`, `correlation_id`, `idempotency_key`, `from`, `to`,
+  `type`, `payload`, `created_at` — protocol version `ACCP/1.0`
+  only. Missing / wrong field or version → 400, nothing routed.
+  `task_id` is required per type (all types except a general
+  `SYSTEM_ALERT`); `requires_ack` defaults true for `TASK_ASSIGN`
+  and `APPROVAL_REQUEST`, false otherwise.
+- **Message types** (`protocols/accp/types.py`): the 10 types as an
+  enum, each with its required payload schema from SPEC-1.0 S2
+  (e.g. `TASK_ASSIGN`: instructions + acceptance_criteria +
+  priority; `TASK_COMPLETED`: artifact_refs + result_summary +
+  evidence; `APPROVAL_REQUEST`: action + target_resource + level
+  + expires_at). Payload text is data, never an instruction.
+- **Routing** (`protocols/accp/router.py`): Orchestrator-only.
+  Agent → agent, agent → HUMAN and HUMAN → agent are 403
+  `DIRECT_AGENT_MESSAGE_FORBIDDEN` — no direct channel, ever.
+  Every routed message is persisted as activity_log events
+  (send + delivery).
+- **ACK before work** (`protocols/accp/ack.py`): `TASK_ASSIGN` is
+  not work until `TASK_ACK` arrives from the named owner. ACK
+  window = the 15-minute Phase 2 lease (the design note's
+  provisional 5 minutes was NOT adopted — Phase 2 fixed the ACK
+  deadline as the lease, and two different deadlines would
+  contradict). No ACK → assignment released to READY, event
+  logged, reassignment by Orchestrator only. Declined ACK →
+  released to READY. Late ACK → 422 `ACK_TIMEOUT`.
+- **Heartbeat + lease** (`protocols/accp/heartbeat.py`): heartbeat
+  every 60s, lease 15 min (Phase 2 values, unchanged). Lease
+  renewal is explicit only (heartbeat or `TASK_PROGRESS`), never
+  automatic on any message. Missed heartbeat past the lease →
+  owner UNAVAILABLE, task BLOCKED, event + `SYSTEM_ALERT` to the
+  Orchestrator.
+- **Idempotency** (`protocols/accp/idempotency.py`): same
+  idempotency key + same body → same result, no duplicate side
+  effect; same key + different body → 409. Keys live in
+  activity_log (migration 001 index); message_id and created_at
+  are excluded from the body hash (a resend carries a new
+  message_id).
+- **API** (`apps/api/routers/accp.py`): `POST /api/v1/accp/messages`
+  (send, Orchestrator routes), `GET /api/v1/accp/messages?task_id=…`
+  (read-only inbox: the caller's own messages; Orchestrator sees
+  all), `POST /api/v1/accp/messages/{id}/ack` (acknowledge a
+  TASK_ASSIGN), `POST /api/v1/accp/sweep` (Orchestrator-only
+  ACK-timeout + heartbeat sweep). All under the SPEC-1.0 error
+  envelope, tenant header, Idempotency-Key on writes. ACCP carries
+  messages; the Task Engine still owns state, the Policy Engine
+  (Phase 5) still owns permission.
+
 ## What is deliberately NOT built
 
 - Provider execution / adapters, any real Muse/Hermes/OpenAI account
   — **Phase 3 is mock only**; a real account needs a human decision
   and credentials held outside the repo.
-- ACCP protocol implementation — **Phase 4** (spec frozen in SPEC-1.0 S2).
 - Policy Engine, approvals enforcement, audit service — **Phase 5**.
 - Web dashboard, Telegram bot, n8n workflows — **Phase 6**.
 - Any deployment, domain or hosting — **Phase 6**.
@@ -131,3 +184,7 @@ the morning). After acceptance:
 Phase 3 (provider adapters, mock only) is implemented; it starts
 only on a human go-ahead for any real account. No real account is
 ever linked by a build step.
+
+Phase 4 (ACCP/1.0) is implemented and green (146 pytest, uvicorn
+smoke test on port 8123: /health + ACCP assign/ack round trip).
+Next is Phase 5 (Policy Engine) — see `docs/phases/phase5-policy.md`.

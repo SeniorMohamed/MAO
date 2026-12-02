@@ -1,0 +1,17 @@
+# AI Company — Phase 1 local compose. API ONLY.
+# No database service: there is no Supabase project yet and the
+# migrations are SQL files only. The API runs on the in-memory store.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.api
+    ports:
+      - "8000:8000"
+    environment:
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+    volumes:
+      - ./apps:/app/apps:ro
+      - ./core:/app/core:ro
+    command: uvicorn apps.api.main:app --host 0.0.0.0 --port 8000

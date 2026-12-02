@@ -1,0 +1,10 @@
+# Phase 1 API image (local dev). Built by docker-compose; not used in
+# Phase 1 testing, which runs on the venv directly.
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY apps ./apps
+COPY core ./core
+EXPOSE 8000
+CMD ["uvicorn", "apps.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

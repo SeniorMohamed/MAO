@@ -12,16 +12,22 @@ Run:  uvicorn apps.api.main:app --reload --port 8000
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from .errors import ApiError, api_error_handler, error_response, new_request_id
 from .routers import (accp, adapters, agents, approvals, audit,
                       departments, organizations, projects, tasks)
+from .routers import health as health_router
 from .store import Store
+
+import pathlib
+
+_DASHBOARD_DIR = pathlib.Path(__file__).resolve().parents[1] / "dashboard"
 
 
 def create_app(store: Store | None = None) -> FastAPI:
-    app = FastAPI(title="AI Company API", version="0.5.0-phase5",
-                  description="Phase 5 Governance & Policy Engine — SPEC-1.0. Local dev only.")
+    app = FastAPI(title="AI Company API", version="0.6.0-phase6",
+                  description="Phase 6 Observability (read-only) — SPEC-1.0. Local dev only.")
     app.state.store = store or Store()
 
     @app.exception_handler(ApiError)
@@ -43,12 +49,12 @@ def create_app(store: Store | None = None) -> FastAPI:
     @app.get("/health")
     async def health():
         return {"status": "ok", "service": "ai-company-api",
-                "version": "0.5.0-phase5", "spec": "SPEC-1.0"}
+                "version": "0.6.0-phase6", "spec": "SPEC-1.0"}
 
     @app.get("/api/v1/health")
     async def health_v1():
         return {"status": "ok", "service": "ai-company-api",
-                "version": "0.5.0-phase5", "spec": "SPEC-1.0"}
+                "version": "0.6.0-phase6", "spec": "SPEC-1.0"}
 
     app.include_router(organizations.router, prefix="/api/v1", tags=["organizations"])
     app.include_router(departments.router, prefix="/api/v1", tags=["departments"])
@@ -59,6 +65,13 @@ def create_app(store: Store | None = None) -> FastAPI:
     app.include_router(accp.router, prefix="/api/v1", tags=["accp"])
     app.include_router(approvals.router, prefix="/api/v1", tags=["approvals", "events", "reports"])
     app.include_router(audit.router, prefix="/api/v1", tags=["audit"])
+    app.include_router(health_router.router, prefix="/api/v1", tags=["health"])
+    # Phase 6 dashboard: static read-only front-end over the GET
+    # API above. StaticFiles serves GET/HEAD only (other methods
+    # are 405), so the dashboard cannot write state.
+    if _DASHBOARD_DIR.is_dir():
+        app.mount("/dashboard", StaticFiles(directory=str(_DASHBOARD_DIR),
+                                            html=True), name="dashboard")
     return app
 
 

@@ -1,4 +1,4 @@
-# AI Company — Phase 5: Governance & Policy Engine
+# AI Company — Phase 6: Observability (read-only)
 
 A centrally orchestrated, human-governed organization of specialized
 AI agents (SPEC-1.0, frozen in `../your_files/ai-company-phase0-spec/`).
@@ -6,7 +6,10 @@ Phase 1 built the Company Core; Phase 2 added the Task Engine;
 Phase 3 added provider adapters (mock only); Phase 4 added the
 ACCP/1.0 communication protocol; Phase 5 enforces governance —
 the per-agent permission matrix is no longer data only, approvals
-gate execution, and every policy decision is audited.
+gate execution, and every policy decision is audited; Phase 6 adds
+read-only observability — dashboard, Telegram notifications, n8n
+notification workflows (all disabled), and an agent health
+endpoint.
 
 > **Live:** GitHub `SeniorMohamed/ai-company` (main) and Supabase
 > project `ai-company` (ref `ghfykegohoakwrbnvkei`, eu-west-1) hold
@@ -182,13 +185,45 @@ gate execution, and every policy decision is audited.
   messages; the Task Engine still owns state, the Policy Engine
   (Phase 5) still owns permission.
 
+## What Phase 6 is
+
+- **Health endpoint** (`apps/api/routers/health.py`): `GET
+  /api/v1/health/agents` — the one status source for the dashboard
+  and n8n. Per agent: operational status (IDLE / BUSY /
+  UNAVAILABLE), `last_seen_at`, `heartbeat_stale` (stale after
+  2 × 60s without a heartbeat), `stale_lease_count`; plus the
+  tenant's stale 15-minute leases. Tenant-scoped, read-only.
+- **Dashboard** (`apps/dashboard/`, served at `/dashboard/`): a
+  minimal static front-end over GET `/api/v1/...` only — task
+  board by the 10 states, agent status, activity feed, approvals
+  pending/decided. No direct DB access, no writes (StaticFiles
+  serves GET/HEAD only; POST is 405), no new auth system. Local
+  review only — not deployed anywhere.
+- **Telegram bot skeleton** (`apps/telegram-bot/`): notification
+  payloads only — task assigned, task blocked, QA verdict,
+  approval requested, approval decided, task DONE — plain text,
+  no approval buttons. The payload builder refuses any payload
+  containing secret-shaped content. Token from the environment
+  only (placeholder in `.env.example`). No polling loop or
+  webhook yet; status queries (`/status`, `/tasks`, `/approvals`)
+  are read-only GET builders.
+- **n8n workflows** (`automation/n8n/`): six exported JSON
+  workflows, one per event type, Webhook in → Telegram message
+  out. All exported DISABLED (`active: false`). Never activated
+  in Phase 6, never by code — activation is Mohamed's decision,
+  in the n8n UI, after morning review.
+- **Deliberately not in Phase 6:** no public deployment, no
+  domain, no hosting purchase; no n8n activation, no workflow
+  that writes state, no n8n decision-making; no Telegram approval
+  buttons — approval stays a recorded API decision by Mohamed
+  (Phase 5); no new user accounts or roles.
+
 ## What is deliberately NOT built
 
 - Provider execution / adapters, any real Muse/Hermes/OpenAI account
   — **Phase 3 is mock only**; a real account needs a human decision
   and credentials held outside the repo.
-- Web dashboard, Telegram bot, n8n workflows — **Phase 6**.
-- Any deployment, domain or hosting — **Phase 6**.
+- Any deployment, domain or hosting — **Phase 7**.
 
 ## Run locally
 
@@ -242,5 +277,10 @@ smoke test on port 8123: /health + ACCP assign/ack round trip).
 Phase 5 (Governance & Policy Engine) is implemented and green
 (176 pytest, uvicorn smoke test on port 8123: /health + a
 forbidden-action attempt returning 403 with a POLICY_DENY audit
-row). Next is Phase 6 (dashboard / Telegram / n8n) — see
-`docs/phases/phase6-*.md`.
+row). Phase 6 (Observability, read-only) is implemented and green
+(189 pytest, uvicorn smoke test on port 8123: /health +
+`/api/v1/health/agents` + `/dashboard/` 200 + POST /dashboard/
+405). Next is Phase 7 (production) — see
+`docs/phases/phase7-*.md`. Nothing in Phase 6 is deployed,
+activated, or live: the n8n workflows are all exported DISABLED
+and the Telegram bot has no polling/webhook yet.

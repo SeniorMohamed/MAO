@@ -1,7 +1,9 @@
 # Phase 6 — Observability — Design Note
 
-Status: DESIGN ONLY. Written while Phase 2 is being built in the same repo.
-Do not implement until Phase 5 is pushed and green.
+Status: IMPLEMENTED 2026-12-02 (see "Implemented" below).
+Written while Phase 2 was being built in the same repo.
+Do not implement until Phase 5 is pushed and green. — Done:
+Phase 5 was at cba9282, green, before this build started.
 
 ## Source of truth
 - SPEC-1.0 ADR-06: interfaces are Web Dashboard + Telegram, one
@@ -59,6 +61,57 @@ Do not implement until Phase 5 is pushed and green.
 - n8n JSON validity: every file under `automation/n8n/` parses as
   JSON, has `active: false`, and references only the notification
   webhook + Telegram node (no DB-write, no HTTP-to-API-mutation node).
+
+## Implemented (2026-12-02)
+
+All four items built, in order, exactly as designed — plus the
+tests and gate below. Base: Phase 5 at cba9282, local tree clean.
+
+1. **Dashboard** (`apps/dashboard/index.html` + `app.js`, served
+   at `/dashboard/` by a StaticFiles mount in `apps/api/main.py`):
+   task board by the 10 states, agent status (IDLE/BUSY/
+   UNAVAILABLE + last_seen_at), activity feed, approvals
+   pending/decided. Fed ONLY by GET `/api/v1/...`. No direct DB
+   access, no writes (StaticFiles serves GET/HEAD only;
+   POST /dashboard/ is 405, pinned by test). No new auth system;
+   the reviewer types the tenant id. NOT deployed publicly.
+2. **Telegram bot skeleton** (`apps/telegram-bot/notifications.py`,
+   `bot.py`, `.env.example`): `build_notification` for the six
+   event types (task_assigned, task_blocked, qa_verdict,
+   approval_requested, approval_decided, task_done) — plain text,
+   no inline keyboards, no approval buttons. The builder raises
+   ValueError on any secret-shaped content (bot token, API key,
+   labelled password). `bot.py` adds `send_message` (token from
+   `TELEGRAM_BOT_TOKEN` env only) and read-only status replies
+   (`/status`, `/tasks`, `/approvals`, `/help`) built from GET
+   endpoints only. No polling loop, no webhook — wiring to
+   Telegram updates is a Phase 7 decision.
+3. **n8n workflows** (`automation/n8n/notify-*.json`, six files):
+   Webhook in → Telegram message out, one per event type,
+   webhook paths `ai-company/<event>`. ALL exported DISABLED
+   (`"active": false`). Telegram credential is a placeholder
+   (`id: null`) to configure in the n8n UI. NEVER activated in
+   Phase 6, never by code — activation is Mohamed's decision in
+   the n8n UI after morning review.
+4. **Health endpoint** (`apps/api/routers/health.py`):
+   `GET /api/v1/health/agents` — per-agent status + last_seen_at
+   + `heartbeat_stale` (stale after 2 × 60s = 120s) + stale
+   15-minute leases on IN_PROGRESS tasks. Actual values used:
+   `lease_minutes: 15`, `heartbeat_interval_seconds: 60`,
+   `heartbeat_stale_after_seconds: 120`. Tenant-scoped, read-only.
+
+Actual values: app version `0.6.0-phase6`. Tests: 189 passed,
+0 failed (176 baseline + 13 new: 5 dashboard, 4 notifications,
+4 n8n). Uvicorn smoke test on port 8123: `/health` 200,
+`/api/v1/health/agents` 200 (6 agents, all heartbeat-stale
+before any heartbeat, as seeded), `/dashboard/` 200 HTML,
+`/dashboard/app.js` 200, POST `/dashboard/` 405.
+
+Deliberately NOT done (as designed): no public deployment, no
+domain, no hosting purchase; no n8n activation, no workflow that
+writes state, no n8n decision-making; no Telegram approval
+buttons; no new user accounts or roles. Migrations 003 + 004
+were NOT executed (SQL only, live Supabase untouched).
 
 ## Gate to Phase 7
 Full pytest green, commit "Phase 6: Observability (read-only)",

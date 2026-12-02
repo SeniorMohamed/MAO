@@ -1,0 +1,70 @@
+{
+  "name": "AI Company \u2014 Notify Approval Decided",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-company/approval-decided",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-approval-decided",
+      "name": "Webhook in",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "notes": "Receives the notification payload {chat_id, text} built by apps/telegram-bot/notifications.py. No auth configured here \u2014 configure in the n8n UI after Mohamed approves activation."
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {}
+      },
+      "id": "telegram-approval-decided",
+      "name": "Telegram message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        460,
+        300
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": null,
+          "name": "Telegram (configure in n8n UI)"
+        }
+      },
+      "notes": "Sends the message as-is. No buttons, no approval actions \u2014 Telegram only notifies; approval is a recorded API decision by Mohamed."
+    }
+  ],
+  "connections": {
+    "Webhook in": {
+      "main": [
+        [
+          {
+            "node": "Telegram message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "ai-company"
+    },
+    {
+      "name": "notification-only"
+    }
+  ],
+  "staticData": null
+}

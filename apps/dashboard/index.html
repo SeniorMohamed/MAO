@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AI Company — Operations Dashboard (Phase 6, read-only)</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; color: #111; }
+  h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; margin-top: 2rem; }
+  table { border-collapse: collapse; } th, td { border: 1px solid #ccc; padding: 4px 8px; text-align: left; }
+  .stale { color: #a00; font-weight: bold; }
+  .board { display: flex; flex-wrap: wrap; gap: 1rem; }
+  .column { border: 1px solid #ccc; padding: 0.5rem 0.75rem; min-width: 10rem; }
+  .column h3 { margin: 0.2rem 0; font-size: 0.95rem; }
+  #error { color: #a00; }
+  code { background: #f2f2f2; padding: 0 3px; }
+</style>
+</head>
+<body>
+<h1>AI Company — Operations Dashboard</h1>
+<p>Read-only. Every view below is fed by <code>GET /api/v1/...</code> only.
+This dashboard never writes state and never talks to the database
+directly. Local review only — it is not deployed anywhere.</p>
+<p>
+  <label>Organization id (tenant header):
+    <input id="org-id" size="40" value="ea66e488-abf7-5321-85f5-8592bb0464a0">
+  </label>
+  <button id="refresh">Refresh</button>
+  <span id="error"></span>
+</p>
+
+<h2>Agent health</h2>
+<p id="health-summary">—</p>
+<table id="agents-table">
+  <thead><tr><th>Agent</th><th>Name</th><th>Department</th><th>Status</th><th>Last seen</th><th>Heartbeat</th><th>Stale leases</th></tr></thead>
+  <tbody></tbody>
+</table>
+
+<h2>Task board (10 states)</h2>
+<div class="board" id="board"></div>
+
+<h2>Approvals</h2>
+<h3>Pending — Mohamed's decision needed</h3>
+<ul id="approvals-pending"></ul>
+<h3>Decided</h3>
+<ul id="approvals-decided"></ul>
+
+<h2>Activity feed</h2>
+<ul id="activity"></ul>
+
+<script src="app.js"></script>
+</body>
+</html>

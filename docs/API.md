@@ -86,3 +86,25 @@ Endpoints (Phase 5 — Governance & Policy Engine):
   action, task_id); `GET /api/v1/events/stream?event_type=
   POLICY_DENY` (or POLICY_ALLOW). State-history endpoints exclude
   POLICY_* rows by default.
+
+Endpoints (Phase 6 — Observability, read-only):
+- `GET /api/v1/health/agents` — the one status source for the
+  dashboard and n8n: per-agent operational status (IDLE / BUSY /
+  UNAVAILABLE), `last_seen_at`, `heartbeat_stale` (stale after
+  2 × 60s without a heartbeat), `stale_lease_count`, plus
+  `stale_leases` (IN_PROGRESS tasks past their 15-minute lease),
+  `lease_minutes: 15`, `heartbeat_interval_seconds: 60`.
+  Tenant-scoped, read-only.
+- Dashboard: `GET /dashboard/` (static front-end) + `GET
+  /dashboard/app.js`, served by the API app. Fed ONLY by GET
+  `/api/v1/...` (tasks, agents, activity, approvals, health).
+  No writes: the dashboard serves GET/HEAD only (other methods
+  are 405). Local review only, not deployed anywhere.
+- Telegram (`apps/telegram-bot/`): notification payloads only —
+  task assigned / blocked, QA verdict, approval requested /
+  decided, task DONE — plain text, no approval buttons. Token
+  from the environment only; payloads containing secret-shaped
+  content are refused. No polling/webhook yet (Phase 7).
+- n8n (`automation/n8n/`): six exported workflows, one per event,
+  Webhook in → Telegram message out, all exported DISABLED
+  (`active: false`). Never activated in Phase 6, never by code.

@@ -1,9 +1,10 @@
 """Tasks — /api/v1/tasks (Phase 2, Task Engine, SPEC-1.0 S4/S5).
 
 Implemented: create/list/get/patch, queue, assign, claim, heartbeat,
-events, complete, review, sweep-stale, per-task event history.
-NOT implemented: provider execution (Phase 3), ACCP transport
-(Phase 4), Policy Engine enforcement (Phase 5).
+events, complete, review, sweep-stale, per-task event history,
+execute (Phase 3, mock adapters via the Execution Manager).
+NOT implemented: ACCP transport (Phase 4), Policy Engine
+enforcement (Phase 5).
 
 Actor identity (local dev, Supabase Auth replaces it in Phase 3+):
 - Assign / release / sweep:  X-Actor-Role: orchestrator
@@ -21,15 +22,18 @@ from fastapi import APIRouter, Depends, Header, Request
 
 from ..auth import get_tenant_id
 from ..errors import ApiError
-from ..models import (AssignIn, ClaimIn, CompleteIn, ReviewIn, TaskCreate,
-                      TaskEventIn, TaskHeartbeatIn, TaskPatch, approval_view,
-                      event_view, list_response, task_view)
+from ..models import (AssignIn, ClaimIn, CompleteIn, ExecuteIn, ReviewIn,
+                      TaskCreate, TaskEventIn, TaskHeartbeatIn, TaskPatch,
+                      adapter_result_view, approval_view, event_view,
+                      list_response, task_view)
 from ..store import Store
 
 router = APIRouter()
 
 _SERVICE_PATH = (pathlib.Path(__file__).resolve().parents[3]
                  / "core" / "task-engine" / "service.py")
+_MANAGER_PATH = (pathlib.Path(__file__).resolve().parents[3]
+                 / "core" / "execution-manager" / "manager.py")
 
 
 def _load_service():
@@ -40,7 +44,16 @@ def _load_service():
     return module
 
 
+def _load_manager():
+    spec = importlib.util.spec_from_file_location("execution_manager",
+                                                  _MANAGER_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 svc = _load_service()
+exec_mgr = _load_manager()
 
 
 def _store(request: Request) -> Store:
@@ -232,6 +245,23 @@ async def record_event(task_id: str, body: TaskEventIn, request: Request,
     if isinstance(result, dict) and "event_type" in result:
         return event_view(result)
     return _view(store, result)
+
+
+@router.post("/tasks/{task_id}/execute")
+async def execute_task(task_id: str, body: ExecuteIn, request: Request,
+                       tenant_id: str = Depends(get_tenant_id),
+                       agent_code: str | None = Header(default=None, alias="X-Actor-Agent")):
+    """Phase 3: run the owner agent's provider adapter on a claimed
+    task, inside the lease. Adapter output is evidence, not a state
+    change — the task stays IN_PROGRESS until the owner submits.
+    A blocked outcome (capability mismatch / timeout) is returned
+    as 200 with status "blocked" and the task already BLOCKED."""
+    code = _require_agent(agent_code)
+    store = _store(request)
+    task = store.get_task(task_id, tenant_id)
+    result = exec_mgr.execute_task(store, tenant_id, task, code,
+                                   body.provider, body.context)
+    return adapter_result_view(result, task["status"])
 
 
 @router.post("/tasks/{task_id}/complete")

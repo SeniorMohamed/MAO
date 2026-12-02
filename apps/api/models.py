@@ -71,6 +71,10 @@ class TaskCreate(BaseModel):
     governance_level: int = Field(default=1, ge=1, le=3)
     max_attempts: int = Field(default=3, ge=1, le=10)
     due_at: str | None = None
+    # Phase 3: explicit fallback provider, set by the Orchestrator
+    # only. No silent substitution: the Execution Manager uses it
+    # only when it is recorded here. Must name a registered adapter.
+    fallback_provider: str | None = None
 
 
 class TaskPatch(BaseModel):
@@ -82,6 +86,7 @@ class TaskPatch(BaseModel):
     expected_output: dict[str, Any] | None = None
     acceptance_criteria: list[str] | None = None
     governance_level: int | None = Field(default=None, ge=1, le=3)
+    fallback_provider: str | None = None
     version: int | None = None
 
 
@@ -119,6 +124,21 @@ class TaskEventIn(BaseModel):
 
 class TaskHeartbeatIn(BaseModel):
     note: str | None = None
+
+
+class ExecuteIn(BaseModel):
+    """POST /tasks/{id}/execute body (Phase 3).
+
+    `provider` defaults to the owner agent's recorded provider. Any
+    other value is honoured only when it equals the task's
+    `fallback_provider` (Orchestrator-set). `context` is passed to
+    the adapter; mock adapters honour `simulate_timeout: true` as a
+    deterministic timeout test hook. There is no standalone execute
+    endpoint: this runs only on a claimed task, inside the lease.
+    """
+
+    provider: str | None = None
+    context: dict[str, Any] = Field(default_factory=dict)
 
 
 class ApprovalDecisionIn(BaseModel):
@@ -185,6 +205,7 @@ def task_view(row: dict, dependencies: list[str] | None = None) -> dict:
             "expected_output": row.get("expected_output") or {},
             "acceptance_criteria": row.get("acceptance_criteria") or [],
             "required_capabilities": row.get("required_capabilities") or [],
+            "fallback_provider": row.get("fallback_provider"),
             "depends_on": dependencies if dependencies is not None else [],
             "result_ref": row.get("result_ref"),
             "result_summary": row.get("result_summary"),
@@ -219,6 +240,15 @@ def event_view(row: dict) -> dict:
             "to_status": row.get("to_status"), "payload": row.get("payload") or {},
             "idempotency_key": row.get("idempotency_key"),
             "created_at": row["created_at"]}
+
+
+def adapter_view(name: str, capabilities: list[str], healthy: bool) -> dict:
+    return {"name": name, "mock": True, "healthy": healthy,
+            "capabilities": capabilities}
+
+
+def adapter_result_view(result, task_status: str) -> dict:
+    return {"task_status": task_status, **result.to_dict()}
 
 
 def list_response(items: list[dict], next_cursor: str | None = None) -> dict:

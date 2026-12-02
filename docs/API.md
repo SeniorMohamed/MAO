@@ -1,4 +1,4 @@
-# API — Phase 2 (`/api/v1`)
+# API — Phase 3 (`/api/v1`)
 
 Base: `http://localhost:8000/api/v1` (SPEC-1.0 S4). JSON only, UTC
 ISO-8601 times, UUID storage IDs.
@@ -42,3 +42,21 @@ Endpoints (Phase 2 — Task Engine, SPEC-1.0 S4):
 NOT in Phase 2: provider execution / adapters (Phase 3), ACCP
 transport (Phase 4), Policy Engine (Phase 5), dashboard/Telegram/n8n
 (Phase 6).
+
+Endpoints (Phase 3 — Provider Adapters, mock only):
+- `GET /api/v1/adapters`, `GET /api/v1/adapters/{name}` — read-only
+  list / one adapter with capabilities; unknown name → 400
+  UNKNOWN_PROVIDER. There is NO execute endpoint here.
+- `POST /api/v1/tasks/{id}/execute` (`X-Actor-Agent` must be the
+  named owner; task must be IN_PROGRESS, inside the lease) — runs
+  the owner's provider adapter (default: the agent's recorded
+  provider; another provider only when it equals the task's
+  `fallback_provider`, Orchestrator-set). Returns the adapter result
+  (`status` ok|blocked, `output_ref`, `summary`, `evidence`,
+  `duration_ms`, `attempt`, `task_status`). A blocked outcome
+  (capability mismatch / timeout) is 200 with status "blocked" and
+  the task already BLOCKED with a recorded event. Adapter output is
+  evidence, not a state change: the task stays IN_PROGRESS until the
+  owner submits (`/complete` → IN_QA_REVIEW, QA still gates).
+- Tasks carry `fallback_provider` (create/patch; must name a
+  registered adapter, otherwise 400 UNKNOWN_PROVIDER).

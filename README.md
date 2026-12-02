@@ -1,9 +1,9 @@
-# AI Company — Phase 2: Task Management
+# AI Company — Phase 3: Provider Adapters (mock only)
 
 A centrally orchestrated, human-governed organization of specialized
 AI agents (SPEC-1.0, frozen in `../your_files/ai-company-phase0-spec/`).
-Phase 1 built the Company Core; Phase 2 adds the Task Engine. All
-agents are still mock — no real work runs yet.
+Phase 1 built the Company Core; Phase 2 added the Task Engine;
+Phase 3 adds provider adapters — mock only, no real work runs yet.
 
 > **Live:** GitHub `SeniorMohamed/ai-company` (main) and Supabase
 > project `ai-company` (ref `ghfykegohoakwrbnvkei`, eu-west-1) hold
@@ -40,10 +40,46 @@ agents are still mock — no real work runs yet.
 - **Migration 003** (`database/migrations/003_task_assignments_locks.sql`):
   `task_assignments` + `execution_locks`, SQL only, not executed.
 
+## What Phase 3 is
+
+- **Provider adapters** (`core/adapters/`): `ProviderAdapter` ABC
+  (`name`, `capabilities()`, `supports(task)`, `execute(task,
+  context)`, `health()`), `AdapterResult` (`ok|failed|blocked`,
+  `output_ref`, `summary`, `evidence`, `duration_ms`, `attempt`),
+  `AdapterRegistry` (strict lookup — unknown provider is 400
+  UNKNOWN_PROVIDER, no silent fallback), errors (`AdapterError`,
+  `UnknownProvider`, `CapabilityMismatch`, `AdapterTimeout`).
+- **Mock adapters only**: `muse` (full executor capability set)
+  and `hermes` (narrower: code + workflow work, no schema design,
+  migrations, deployment or infrastructure). Deterministic mock
+  results keyed by task id (SHA-256, no randomness, no network);
+  same task → same result. Execution budget 30,000 ms
+  (`ADAPTER_TIMEOUT_MS`); mocks finish in 5–49 ms (hash-derived).
+- **Execution Manager** (`core/execution-manager/manager.py`):
+  adapter runs for the task's owner agent only, inside the lease
+  (409 LEASE_EXPIRED otherwise). Provider defaults to the owner
+  agent's recorded provider; any other provider needs
+  `fallback_provider` recorded on the task by the Orchestrator.
+  Capability mismatch → task BLOCKED with a recorded event, no
+  attempt consumed. Timeout/error → attempt counter rises, task
+  BLOCKED with a recorded event, escalation note at max_attempts.
+  Success → output attached as evidence (`ADAPTER_EXECUTED` event),
+  no state change: submit still moves IN_PROGRESS → IN_QA_REVIEW,
+  QA still gates.
+- **API**: `GET /api/v1/adapters` (read-only list + capabilities),
+  `GET /api/v1/adapters/{name}` (unknown → 400 UNKNOWN_PROVIDER),
+  `POST /tasks/{id}/execute` (owner only, claimed task, inside the
+  lease). No standalone execute endpoint bypassing the state machine.
+- **Hermes is a provider only**: it executes assigned work, NEVER
+  approves, never assigns, never changes governance. Approver is
+  Mohamed ONLY.
+- **10-state machine, RLS and approval model unchanged.**
+
 ## What is deliberately NOT built
 
 - Provider execution / adapters, any real Muse/Hermes/OpenAI account
-  — **Phase 3**, and only after mock-agent tests pass.
+  — **Phase 3 is mock only**; a real account needs a human decision
+  and credentials held outside the repo.
 - ACCP protocol implementation — **Phase 4** (spec frozen in SPEC-1.0 S2).
 - Policy Engine, approvals enforcement, audit service — **Phase 5**.
 - Web dashboard, Telegram bot, n8n workflows — **Phase 6**.
@@ -92,5 +128,6 @@ the morning). After acceptance:
 3. **Approver** — decided: Mohamed ONLY. Hermes in future acts only
    through Mohamed, never as an approver on its own.
 
-Phase 3 (provider adapters, mock only) starts only on a human
-go-ahead. No real account is ever linked by a build step.
+Phase 3 (provider adapters, mock only) is implemented; it starts
+only on a human go-ahead for any real account. No real account is
+ever linked by a build step.

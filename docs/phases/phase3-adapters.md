@@ -1,8 +1,31 @@
 # Phase 3 — Provider Adapters — Design Note
 
-Status: DESIGN ONLY. Written while Phase 2 is being built in the same repo.
-Do not implement until Phase 2 commit "Phase 2: Task Management" is on
-origin main and full pytest passes. No code in this note is live.
+Status: IMPLEMENTED 2026-12-02 (commit "Phase 3: Provider Adapters
+(mock only)"). Full pytest green (87 tests: 63 Phase 2 + 24 new),
+uvicorn smoke test passed on port 8123 (`/health` 0.3.0-phase3,
+`GET /api/v1/adapters` lists muse + hermes, unknown provider 400
+UNKNOWN_PROVIDER). No code in this note is live against a real
+provider: all adapters are mocks.
+
+Actual values used (recorded, not defaults-to-decide):
+- Execution budget `ADAPTER_TIMEOUT_MS` = 30,000 ms. Mock adapters
+  finish in 5–49 ms (hash-derived duration, never measured wall
+  time, so results stay deterministic).
+- Assignment weights unchanged from Phase 2 (skill 0.40 /
+  availability 0.25 / quality 0.20 / load 0.10 / cost 0.05); the
+  cost term stays 0.0 for mock agents.
+- Lease 15 min, heartbeat 60 s, max_attempts 3 (Phase 2 defaults,
+  unchanged). Timeout consumes one attempt and escalates at
+  max_attempts; capability mismatch consumes none (adapter never ran).
+- `fallback_provider` is validated at task create/patch time:
+  unknown provider → 400 UNKNOWN_PROVIDER. PATCH cannot clear it
+  to null (the patch loop skips null values); setting a new known
+  provider works.
+- Re-executing the same provider on the same claimed task returns
+  the stored deterministic result without duplicating evidence
+  (mock results are idempotent within a run).
+- `context={"simulate_timeout": true}` is the deterministic timeout
+  test hook for mock adapters; it raises immediately, never sleeps.
 
 ## Source of truth
 - SPEC-1.0 (frozen): agent identity is independent of provider; a
@@ -69,3 +92,4 @@ origin main and full pytest passes. No code in this note is live.
 ## Gate to Phase 4
 Full pytest green, commit "Phase 3: Provider Adapters (mock only)",
 pushed to origin main, SHA verified via `git ls-remote origin HEAD`.
+Gate met 2026-12-02 (see status header above).

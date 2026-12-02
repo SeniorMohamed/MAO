@@ -66,6 +66,22 @@ def _iso(dt: datetime) -> str:
     return dt.isoformat().replace("+00:00", "Z")
 
 
+def _known_providers() -> list[str]:
+    """Registered adapter names (Phase 3, mock only). Loaded lazily
+    so this module stays importable without the adapter package."""
+    from core.adapters.registry import default_registry
+    return default_registry().providers()
+
+
+def _validate_provider(name, field="fallback_provider"):
+    if name is None:
+        return
+    if name not in _known_providers():
+        raise ApiError(400, "UNKNOWN_PROVIDER",
+                       f"No adapter is registered for provider '{name}'.",
+                       {field: name, "known_providers": _known_providers()})
+
+
 # -- events ---------------------------------------------------------------
 def log_event(store, org_id, task_id, agent_id, actor_type, event_type,
               from_status, to_status, payload=None, idempotency_key=None):
@@ -198,6 +214,7 @@ def create_task(store, tenant_id, body: dict):
                            {"task_id": dep_id})
     task_id = new_id()
     _detect_cycle(store, tenant_id, task_id, depends_on)
+    _validate_provider(body.get("fallback_provider"))
     now = utcnow()
     row = {"id": task_id, "organization_id": tenant_id,
            "project_id": project["id"], "parent_task_id": parent_id,
@@ -210,6 +227,7 @@ def create_task(store, tenant_id, body: dict):
            "required_capabilities": body.get("required_capabilities") or [],
            "result_ref": None, "result_summary": None, "evidence": [],
            "governance_level": body.get("governance_level", 1),
+           "fallback_provider": body.get("fallback_provider"),
            "attempt_count": 0, "max_attempts": body.get("max_attempts", 3),
            "lease_until": None, "last_heartbeat_at": None,
            "version": 1, "due_at": body.get("due_at"), "created_at": now,
@@ -228,9 +246,11 @@ def create_task(store, tenant_id, body: dict):
 def patch_task(store, tenant_id, task, body: dict):
     """PATCH never changes status, owner or version directly (SPEC-1.0 S4)."""
     _check_version(task, body.get("version"))
+    if "fallback_provider" in body:
+        _validate_provider(body.get("fallback_provider"))
     for field in ("title", "description", "priority", "due_at",
                   "input_data", "expected_output", "acceptance_criteria",
-                  "governance_level"):
+                  "governance_level", "fallback_provider"):
         if field in body and body[field] is not None:
             task[field] = body[field]
     task["version"] += 1

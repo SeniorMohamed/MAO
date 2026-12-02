@@ -65,9 +65,23 @@ score = 0.40*skill + 0.25*availability + 0.20*quality
 - Supabase Auth replaces all of this in Phase 3+; routers only
   depend on the headers, as in Phase 1.
 
+## Phase 3 additions (Provider Adapters, mock only)
+
+- Execution budget `ADAPTER_TIMEOUT_MS` = 30,000 ms; mock adapters
+  finish in 5–49 ms (hash-derived, deterministic).
+- `POST /tasks/{id}/execute` — owner only, IN_PROGRESS, inside the
+  lease. Adapter output is evidence (`ADAPTER_EXECUTED` event), not
+  a state change. Capability mismatch → BLOCKED, no attempt
+  consumed; timeout/error → BLOCKED, attempt +1, escalation note at
+  max_attempts. Provider defaults to the owner's recorded provider;
+  another provider only via Orchestrator-set `fallback_provider`.
+- Actor headers: execute takes `X-Actor-Agent` (named owner only).
+
 ## Endpoints (SPEC-1.0 S4)
 
 POST/GET /tasks, GET /tasks/queue, GET/PATCH /tasks/{id},
 POST /tasks/{id}/assign, /release, /claim, /heartbeat, /events,
-/complete, /review, GET /tasks/{id}/events, POST /tasks/sweep-stale,
-GET/POST /approvals, GET /events/stream, GET /reports/operations.
+/complete, /review, /execute, GET /tasks/{id}/events,
+POST /tasks/sweep-stale, GET /api/v1/adapters,
+GET /api/v1/adapters/{name}, GET/POST /approvals,
+GET /events/stream, GET /reports/operations.

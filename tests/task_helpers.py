@@ -42,6 +42,45 @@ def claim(client, headers, task_id, agent_code, version=None):
     return resp.json()
 
 
+def execute(client, headers, task_id, agent_code, provider=None,
+            context=None):
+    """Phase 3: run the owner agent's provider adapter on a claimed
+    task. Returns the parsed AdapterResult (asserts 200)."""
+    body = {}
+    if provider is not None:
+        body["provider"] = provider
+    if context is not None:
+        body["context"] = context
+    resp = client.post(f"/api/v1/tasks/{task_id}/execute", json=body,
+                       headers={**headers, **agent_headers(agent_code)})
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def execute_raw(client, headers, task_id, agent_code, provider=None,
+                context=None):
+    """Same as execute() but returns the raw response (for error
+    assertions)."""
+    body = {}
+    if provider is not None:
+        body["provider"] = provider
+    if context is not None:
+        body["context"] = context
+    return client.post(f"/api/v1/tasks/{task_id}/execute", json=body,
+                       headers={**headers, **agent_headers(agent_code)})
+
+
+def drive_to_claimed(client, headers, project_id, **task_overrides):
+    """Create -> assign (auto-pick) -> claim. Returns (task, owner_code)."""
+    task = make_task(client, headers, project_id, **task_overrides)
+    assigned = assign(client, headers, task["id"])
+    owner = client.get(f"/api/v1/agents/{assigned['owner_agent_id']}",
+                       headers=headers).json()["agent_code"]
+    claimed = claim(client, headers, task["id"], owner)
+    assert claimed["status"] == "IN_PROGRESS"
+    return claimed, owner
+
+
 def complete(client, headers, task_id, agent_code):
     resp = client.post(
         f"/api/v1/tasks/{task_id}/complete",

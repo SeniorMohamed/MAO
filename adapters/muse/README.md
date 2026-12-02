@@ -1,5 +1,9 @@
-# Phase 3 — Muse Adapter
+# Phase 3 — Muse Adapter (mock only)
 
-> Phase X — not built yet
+Implemented in Phase 3 as a deterministic mock:
+`core/adapters/muse_mock.py` (`MuseMockAdapter`, provider `muse`).
+Same task → same result (hash-based, no randomness, no network).
+No real Muse account is linked, no session, no token, no credential.
 
-Adapter for real Muse accounts. NOT built in Phase 1. No real Muse account is linked. Build in Phase 3, after mock-agent tests pass.
+A real Muse adapter is a future phase, on a human decision, with
+credentials held outside the repo.

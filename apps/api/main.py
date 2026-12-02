@@ -14,13 +14,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from .errors import ApiError, api_error_handler, error_response, new_request_id
-from .routers import agents, approvals, departments, organizations, projects, tasks
+from .routers import (adapters, agents, approvals, departments,
+                      organizations, projects, tasks)
 from .store import Store
 
 
 def create_app(store: Store | None = None) -> FastAPI:
-    app = FastAPI(title="AI Company API", version="0.2.0-phase2",
-                  description="Phase 2 Task Management — SPEC-1.0. Local dev only.")
+    app = FastAPI(title="AI Company API", version="0.3.0-phase3",
+                  description="Phase 3 Provider Adapters (mock only) — SPEC-1.0. Local dev only.")
     app.state.store = store or Store()
 
     @app.exception_handler(ApiError)
@@ -42,18 +43,19 @@ def create_app(store: Store | None = None) -> FastAPI:
     @app.get("/health")
     async def health():
         return {"status": "ok", "service": "ai-company-api",
-                "version": "0.2.0-phase2", "spec": "SPEC-1.0"}
+                "version": "0.3.0-phase3", "spec": "SPEC-1.0"}
 
     @app.get("/api/v1/health")
     async def health_v1():
         return {"status": "ok", "service": "ai-company-api",
-                "version": "0.2.0-phase2", "spec": "SPEC-1.0"}
+                "version": "0.3.0-phase3", "spec": "SPEC-1.0"}
 
     app.include_router(organizations.router, prefix="/api/v1", tags=["organizations"])
     app.include_router(departments.router, prefix="/api/v1", tags=["departments"])
     app.include_router(agents.router, prefix="/api/v1", tags=["agents"])
     app.include_router(projects.router, prefix="/api/v1", tags=["projects"])
     app.include_router(tasks.router, prefix="/api/v1", tags=["tasks"])
+    app.include_router(adapters.router, prefix="/api/v1", tags=["adapters"])
     app.include_router(approvals.router, prefix="/api/v1", tags=["approvals", "events", "reports"])
     return app
 

@@ -1,7 +1,10 @@
 # Phase 5 — Governance & Policy Engine — Design Note
 
-Status: DESIGN ONLY. Written while Phase 2 is being built in the same repo.
-Do not implement until Phase 4 is pushed and green.
+Status: IMPLEMENTED 2026-12-02 (176 pytest green, uvicorn smoke
+test on port 8123: /health + a forbidden-action attempt returning
+403 with a POLICY_DENY audit row). Commit "Phase 5: Governance &
+Policy Engine" on origin main. Design followed as written, with
+the actual values recorded below.
 
 ## Source of truth
 - SPEC-1.0 S3 (frozen): Hybrid Autonomy, 3 governance levels;
@@ -86,3 +89,61 @@ perform these. Attempt → 403 + audit event. There is no
 ## Gate to Phase 6
 Full pytest green, commit "Phase 5: Governance & Policy Engine",
 pushed to origin main, SHA verified via `git ls-remote origin HEAD`.
+
+## What was actually built (Phase 5, 2026-12-02)
+
+- `core/policy-engine/engine.py` — `check()` (never raises) /
+  `enforce()` (logs + raises 403 on deny) / `deny_with_audit()`.
+  Canonical action vocabulary (19 actions); per-agent allow sets
+  mirroring SPEC-1.0 S3; registry `forbidden` tokens + boolean
+  flags cross-checked (forbidden always wins). Sensitive list in
+  `approvals.py` (`SENSITIVE_ACTIONS`, 14 spellings). Level 2/3
+  execution gate applies at claim (HTTP + ACCP TASK_ACK) and at
+  rework resume; the approval is consumed AFTER the state change
+  succeeds, so a failed claim never burns an approval.
+- `core/policy-engine/approvals.py` — create (PENDING, 24h
+  default, max 168h) / validate_for_use / consume_approval /
+  expire_overdue. Two single-use mechanisms, kept distinct:
+  close approvals single-use by decision (Phase 2: reuse 409,
+  expired 422); execution approvals single-use by consumption
+  (Phase 5: reuse 403 APPROVAL_ALREADY_USED, expired 403
+  APPROVAL_EXPIRED, wrong resource/action 403
+  APPROVAL_SCOPE_MISMATCH).
+- Enforcement points: every mutating task endpoint, adapter
+  execute, ACCP send (per-type action + owner-only types +
+  APPROVAL_REQUEST level rules). Actor resolution per endpoint
+  keeps Phase 2 legacy defaults: create/patch with no actor
+  headers mean the Orchestrator; assign/release/sweep with no
+  actor headers are 403; cancel names its human in the payload.
+- `security/audit/audit.py` — POLICY_ALLOW / POLICY_DENY rows in
+  activity_log; read via `GET /api/v1/audit/policy` and
+  `GET /events/stream?event_type=POLICY_DENY`. State-history
+  endpoints exclude POLICY_* rows by default so the Phase 2 exact
+  event sequence is unchanged.
+- API: `POST /api/v1/approvals` (Orchestrator / AGT-001 /
+  Mohamed), `POST /api/v1/approvals/{id}/decide` (alias for
+  `/decision`, Mohamed only), `GET /api/v1/approvals` (+ task_id
+  filter), `GET /api/v1/audit/policy`.
+- Migration 004 (`database/migrations/004_policy_consumed_status.sql`,
+  SQL only, NOT executed): adds `CONSUMED` to the approvals
+  status check + `consumed_at` column.
+
+## Deliberate deviations / decisions (recorded for review)
+
+- Level 1 close keeps the Phase 2 approval step: QA APPROVED →
+  AWAITING_APPROVAL → Mohamed decides → DONE. SPEC-1.0 S3 says
+  the Orchestrator "may" close a level 1 task after QA with no
+  human approval; keeping the recorded approval is stricter, and
+  auto-close would have broken the Phase 2 flow and its tests.
+  If Mohamed wants level 1 auto-close, that is a new decision.
+- Level 3 "QA verdict before execution" is encoded as: the level
+  3 execution approval must carry `qa_verdict: APPROVED`
+  (APPROVAL_QA_REQUIRED otherwise).
+- Policy decisions are logged to activity_log, but the task
+  state-history endpoints exclude POLICY_* rows by default (see
+  audit README) — otherwise the Phase 2 exact event sequence
+  assertion breaks. The rows are in the same log and readable
+  via /audit/policy.
+- `Decision` is a plain class, not a @dataclass: the repo loads
+  this module via importlib without a sys.modules entry, and
+  dataclasses require one.

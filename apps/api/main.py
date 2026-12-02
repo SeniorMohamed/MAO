@@ -1,4 +1,4 @@
-"""AI Company API — Phase 4 ACCP/1.0 Communication.
+"""AI Company API — Phase 5 Governance & Policy Engine.
 
 FastAPI app on /api/v1 (SPEC-1.0 S4). Local development only:
 in-memory store, tenant context via X-Organization-Id header
@@ -14,14 +14,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from .errors import ApiError, api_error_handler, error_response, new_request_id
-from .routers import (accp, adapters, agents, approvals, departments,
-                      organizations, projects, tasks)
+from .routers import (accp, adapters, agents, approvals, audit,
+                      departments, organizations, projects, tasks)
 from .store import Store
 
 
 def create_app(store: Store | None = None) -> FastAPI:
-    app = FastAPI(title="AI Company API", version="0.4.0-phase4",
-                  description="Phase 4 ACCP/1.0 Communication — SPEC-1.0. Local dev only.")
+    app = FastAPI(title="AI Company API", version="0.5.0-phase5",
+                  description="Phase 5 Governance & Policy Engine — SPEC-1.0. Local dev only.")
     app.state.store = store or Store()
 
     @app.exception_handler(ApiError)
@@ -43,12 +43,12 @@ def create_app(store: Store | None = None) -> FastAPI:
     @app.get("/health")
     async def health():
         return {"status": "ok", "service": "ai-company-api",
-                "version": "0.4.0-phase4", "spec": "SPEC-1.0"}
+                "version": "0.5.0-phase5", "spec": "SPEC-1.0"}
 
     @app.get("/api/v1/health")
     async def health_v1():
         return {"status": "ok", "service": "ai-company-api",
-                "version": "0.4.0-phase4", "spec": "SPEC-1.0"}
+                "version": "0.5.0-phase5", "spec": "SPEC-1.0"}
 
     app.include_router(organizations.router, prefix="/api/v1", tags=["organizations"])
     app.include_router(departments.router, prefix="/api/v1", tags=["departments"])
@@ -58,6 +58,7 @@ def create_app(store: Store | None = None) -> FastAPI:
     app.include_router(adapters.router, prefix="/api/v1", tags=["adapters"])
     app.include_router(accp.router, prefix="/api/v1", tags=["accp"])
     app.include_router(approvals.router, prefix="/api/v1", tags=["approvals", "events", "reports"])
+    app.include_router(audit.router, prefix="/api/v1", tags=["audit"])
     return app
 
 

@@ -60,3 +60,29 @@ Endpoints (Phase 3 — Provider Adapters, mock only):
   owner submits (`/complete` → IN_QA_REVIEW, QA still gates).
 - Tasks carry `fallback_provider` (create/patch; must name a
   registered adapter, otherwise 400 UNKNOWN_PROVIDER).
+
+Endpoints (Phase 5 — Governance & Policy Engine):
+- Every mutating endpoint runs the Policy Engine first
+  (deny-by-default over the SPEC-1.0 S3 matrix; sensitive
+  operations — publish, delete, pay, activate, deploy, change
+  secrets/permissions — denied for every agent, 403 + audit row).
+  AGT-001 proposes/drafts and never executes; AGT-006 reviews
+  and never executes or closes.
+- Approvals: `POST /api/v1/approvals` (Orchestrator / AGT-001 /
+  Mohamed; PENDING, 24h default expiry), `POST
+  /approvals/{id}/decision` and alias `POST /approvals/{id}/decide`
+  (decided_by must be `mohamed`), `GET /api/v1/approvals`
+  (+ `?task_id=` filter). Execution approvals are consumed once
+  (reuse → 403 APPROVAL_ALREADY_USED); close approvals are
+  single-use by decision (reuse → 409, expired → 422).
+- Governance: `POST /tasks/{id}/claim` accepts `approval_id`;
+  level 2/3 tasks need a recorded Mohamed execution approval
+  before the claim (level 3 also needs `qa_verdict: APPROVED` on
+  it); rework resume needs a fresh one (`payload.approval_id`).
+  `PATCH /tasks/{id}` may raise `governance_level`, never lower
+  it (403). A level 3 task cannot reach DONE without a recorded
+  Mohamed decision.
+- Audit: `GET /api/v1/audit/policy` (filters: decision, actor,
+  action, task_id); `GET /api/v1/events/stream?event_type=
+  POLICY_DENY` (or POLICY_ALLOW). State-history endpoints exclude
+  POLICY_* rows by default.

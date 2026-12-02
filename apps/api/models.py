@@ -97,6 +97,11 @@ class AssignIn(BaseModel):
 
 class ClaimIn(BaseModel):
     version: int | None = None
+    # Phase 5: governance level 2/3 tasks need a recorded Mohamed
+    # execution approval before the claim starts execution. The
+    # approval id must name an APPROVED approval scoped to
+    # execute_task on this task; it is consumed once, on success.
+    approval_id: str | None = None
 
 
 class CompleteIn(BaseModel):
@@ -141,6 +146,29 @@ class ExecuteIn(BaseModel):
     context: dict[str, Any] = Field(default_factory=dict)
 
 
+class ApprovalRequestIn(BaseModel):
+    """POST /api/v1/approvals body (Phase 5).
+
+    One action on one resource, decided by Mohamed only. Sensitive
+    actions are always governance level 3. `qa_verdict` records a
+    QA verdict behind the request; a level 3 execution approval is
+    usable only when it carries qa_verdict APPROVED.
+    """
+    action: str = Field(min_length=1, max_length=200)
+    target_resource: str = Field(min_length=1, max_length=500)
+    task_id: str | None = None
+    governance_level: int = Field(default=1, ge=1, le=3)
+    qa_verdict: str | None = None
+    expires_hours: int = Field(default=24, ge=1, le=168)
+
+    @field_validator("qa_verdict")
+    @classmethod
+    def _qa_verdict(cls, v):
+        if v is not None and v not in ("APPROVED", "REWORK"):
+            raise ValueError("qa_verdict must be APPROVED or REWORK")
+        return v
+
+
 class ApprovalDecisionIn(BaseModel):
     decision: str
     decided_by: str = Field(min_length=1, max_length=200)
@@ -155,9 +183,15 @@ class ApprovalDecisionIn(BaseModel):
 
 
 class AccpAckIn(BaseModel):
-    """POST /accp/messages/{id}/ack body (Phase 4)."""
+    """POST /accp/messages/{id}/ack body (Phase 4).
+
+    Phase 5: `approval_id` carries a recorded Mohamed execution
+    approval for governance level 2/3 tasks; the ACK starts
+    execution, so the approval is required and consumed once, on
+    success. Level 1 tasks ignore it."""
     accepted: bool
     reason: str | None = None
+    approval_id: str | None = None
 
 
 class HeartbeatIn(BaseModel):
@@ -234,6 +268,7 @@ def approval_view(row: dict) -> dict:
             "qa_verdict": row.get("qa_verdict"), "status": row["status"],
             "decided_by": row.get("decided_by"),
             "decided_at": row.get("decided_at"), "note": row.get("note"),
+            "consumed_at": row.get("consumed_at"),
             "expires_at": row.get("expires_at"),
             "created_at": row["created_at"]}
 

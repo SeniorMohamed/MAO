@@ -1,12 +1,12 @@
-# AI Company — Phase 4: ACCP/1.0 Communication
+# AI Company — Phase 5: Governance & Policy Engine
 
 A centrally orchestrated, human-governed organization of specialized
 AI agents (SPEC-1.0, frozen in `../your_files/ai-company-phase0-spec/`).
 Phase 1 built the Company Core; Phase 2 added the Task Engine;
-Phase 3 added provider adapters (mock only); Phase 4 adds the
-ACCP/1.0 communication protocol — every message between the system
-and an agent, or between agents, is one recorded ACCP message
-routed through the Orchestrator.
+Phase 3 added provider adapters (mock only); Phase 4 added the
+ACCP/1.0 communication protocol; Phase 5 enforces governance —
+the per-agent permission matrix is no longer data only, approvals
+gate execution, and every policy decision is audited.
 
 > **Live:** GitHub `SeniorMohamed/ai-company` (main) and Supabase
 > project `ai-company` (ref `ghfykegohoakwrbnvkei`, eu-west-1) hold
@@ -78,6 +78,59 @@ routed through the Orchestrator.
   Mohamed ONLY.
 - **10-state machine, RLS and approval model unchanged.**
 
+## What Phase 5 is
+
+- **Policy Engine** (`core/policy-engine/engine.py`): `check()` /
+  `enforce()` over the SPEC-1.0 S3 matrix. Deny-by-default; checks
+  in order: actor exists and is not UNAVAILABLE → action in the
+  actor's allow set, not in registry `forbidden`, not contradicting
+  the boolean flags → sensitive-operation list → governance level
+  → approval present and valid. Canonical action vocabulary (19
+  actions); AGT-001 proposes/drafts and never executes or assigns;
+  AGT-002–005 execute work they own; AGT-006 reviews, never
+  executes, never closes a task.
+- **Sensitive operations** (always level 3, always Mohamed, no
+  agent ever performs them): publish, delete, pay, activate,
+  deploy, change secrets, change permissions. Attempt → 403 +
+  audit row. There is no "admin override" path in code.
+- **Approvals** (`core/policy-engine/approvals.py`): `POST
+  /api/v1/approvals` (Orchestrator / Muse Admin proposal, or
+  Mohamed; PENDING, single action + single target_resource +
+  level + requested_by + expires_at, 24h default, max 168h),
+  `POST /approvals/{id}/decision` (kept) and alias `POST
+  /approvals/{id}/decide` (Mohamed only), `GET /approvals` (+
+  task_id filter). Two single-use mechanisms: close approvals
+  single-use by decision (Phase 2: reuse 409, expired 422);
+  execution approvals single-use by consumption (reuse 403
+  APPROVAL_ALREADY_USED, expired 403 APPROVAL_EXPIRED, wrong
+  action/resource 403 APPROVAL_SCOPE_MISMATCH).
+- **Governance levels**: level 1 needs nothing to start; level 2
+  needs a recorded Mohamed approval before execution starts
+  (claim / rework resume), consumed once; level 3 needs that
+  approval AND a QA verdict on it. A task's governance_level can
+  be raised, never lowered. A level 3 task cannot reach DONE
+  without a recorded Mohamed decision (Phase 2 close path,
+  unchanged — level 1 also still closes through it; see
+  `docs/phases/phase5-policy.md`).
+- **Enforcement points**: every mutating task endpoint, adapter
+  execute, and every ACCP send (per-type action, owner-only
+  types, APPROVAL_REQUEST level rules). A request that skips the
+  check is a bug; tests assert the check runs.
+- **Audit** (`security/audit/audit.py`): every decision, allow
+  AND deny, is one POLICY_ALLOW / POLICY_DENY row in the
+  append-only activity_log (actor, action, target, level,
+  decision, reason, approval id). Read via `GET
+  /api/v1/audit/policy` (filters: decision, actor, action,
+  task_id) or `GET /events/stream?event_type=POLICY_DENY`. The
+  task state-history endpoints exclude POLICY_* rows by default
+  so the Phase 2 exact event sequence is unchanged.
+- **Migration 004** (`database/migrations/004_policy_consumed_status.sql`):
+  adds `CONSUMED` to the approvals status check + `consumed_at`,
+  SQL only, not executed.
+- **Approver is Mohamed ONLY** — no second approver, no approver
+  group, no delegation to Hermes or any agent, no policy change
+  at runtime by an agent.
+
 ## What Phase 4 is
 
 - **Envelope** (`protocols/accp/envelope.py`): the 9 mandatory
@@ -134,7 +187,6 @@ routed through the Orchestrator.
 - Provider execution / adapters, any real Muse/Hermes/OpenAI account
   — **Phase 3 is mock only**; a real account needs a human decision
   and credentials held outside the repo.
-- Policy Engine, approvals enforcement, audit service — **Phase 5**.
 - Web dashboard, Telegram bot, n8n workflows — **Phase 6**.
 - Any deployment, domain or hosting — **Phase 6**.
 
@@ -187,4 +239,8 @@ ever linked by a build step.
 
 Phase 4 (ACCP/1.0) is implemented and green (146 pytest, uvicorn
 smoke test on port 8123: /health + ACCP assign/ack round trip).
-Next is Phase 5 (Policy Engine) — see `docs/phases/phase5-policy.md`.
+Phase 5 (Governance & Policy Engine) is implemented and green
+(176 pytest, uvicorn smoke test on port 8123: /health + a
+forbidden-action attempt returning 403 with a POLICY_DENY audit
+row). Next is Phase 6 (dashboard / Telegram / n8n) — see
+`docs/phases/phase6-*.md`.

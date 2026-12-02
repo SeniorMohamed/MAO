@@ -139,7 +139,8 @@ async def ack_message(message_id: str, body: AccpAckIn, request: Request,
     if cached is not None:
         return cached[1]
     row, replayed = accp.ack_message(store, tenant_id, message_id, actor,
-                                     body.accepted, body.reason)
+                                     body.accepted, body.reason,
+                                     body.approval_id)
     out = message_view(row)
     out["replayed"] = replayed
     store.idempotency_store(

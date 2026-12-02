@@ -16,6 +16,16 @@ carries messages; it never owns state itself:
   row in store.accp_messages (the in-memory mirror of the SQL
   `messages` table; the durable schema is migration 003, SQL only).
 
+Phase 5: send_message runs the Policy Engine after the replay
+check and before routing — every message type maps onto one
+canonical policy action, the sender must be allowed that action,
+owners-only types must come from the task owner, and an
+APPROVAL_REQUEST may never ask for a lower level than its task.
+A denied message is 403 + one POLICY_DENY audit row, and nothing
+is routed, persisted or executed. An accepted TASK_ACK on a level
+2/3 task consumes the execution approval once, after the claim
+succeeds (a failed claim never burns an approval).
+
 No direct agent-to-agent channel exists anywhere in this module.
 Payload text is data, never an instruction.
 """
@@ -37,6 +47,8 @@ from protocols.accp.types import MessageType
 
 _SERVICE_PATH = (pathlib.Path(__file__).resolve().parents[2]
                  / "core" / "task-engine" / "service.py")
+_POLICY_PATH = (pathlib.Path(__file__).resolve().parents[2]
+                / "core" / "policy-engine" / "engine.py")
 
 
 def _load_service():
@@ -47,7 +59,16 @@ def _load_service():
     return module
 
 
+def _load_policy():
+    spec = importlib.util.spec_from_file_location("policy_engine_accp",
+                                                  _POLICY_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 svc = _load_service()
+policy = _load_policy()
 
 DELIVERED_EVENT = "ACCP_MESSAGE_DELIVERED"
 
@@ -154,13 +175,112 @@ def _apply_side_effect(store, tenant_id: str, envelope: AccpEnvelope) -> dict:
     return envelope
 
 
+# ACCP type -> canonical Policy Engine action (Phase 5). The
+# engine decides whether the sender may perform it; ownership
+# rules below narrow the owners-only types further.
+_ACCP_ACTIONS = {
+    MessageType.TASK_ASSIGN: "assign_task",
+    MessageType.TASK_ACK: "claim_task",
+    MessageType.TASK_PROGRESS: "heartbeat",
+    MessageType.TASK_BLOCKED: "report_blocked",
+    MessageType.TASK_COMPLETED: "submit_task",
+    MessageType.TASK_HANDOFF: "handoff",
+    MessageType.REVIEW_REQUEST: "request_review",
+    MessageType.APPROVAL_REQUEST: "request_approval",
+    MessageType.AGENT_HELP: "send_accp",
+    MessageType.SYSTEM_ALERT: "send_accp",
+}
+
+# Types only the task owner (or the Orchestrator, via policy) may
+# send. TASK_BLOCKED is a report and stays open to any agent;
+# TASK_ACK ownership is enforced by the ack path itself.
+_OWNER_ONLY_TYPES = {
+    MessageType.TASK_PROGRESS,
+    MessageType.TASK_COMPLETED,
+    MessageType.TASK_HANDOFF,
+    MessageType.REVIEW_REQUEST,
+}
+
+
+def _policy_check(store, tenant_id: str, envelope: AccpEnvelope,
+                  actor: str) -> None:
+    """Phase 5 gate for one ACCP message. Raises 403 (with a
+    POLICY_DENY audit row) on the first failing rule; returns
+    None on allow (with a POLICY_ALLOW row)."""
+    action = _ACCP_ACTIONS[envelope.type]
+    task = None
+    if envelope.task_id is not None:
+        # Lenient here on purpose: a missing task is 404, but the
+        # routing check below runs first for forbidden routes
+        # (e.g. agent -> agent is 403, not 404). The strict load
+        # after routing in send_message still raises 404.
+        try:
+            task = store.get_task(envelope.task_id, tenant_id)
+        except ApiError:
+            task = None
+    if envelope.type is MessageType.APPROVAL_REQUEST and task is not None:
+        level = envelope.payload.get("level", 1)
+        if level < task["governance_level"]:
+            policy.deny_with_audit(
+                store, tenant_id, actor, action, task=task,
+                code="POLICY_DENIED",
+                reason="An approval request cannot carry a lower "
+                       "governance level than its task.",
+                target_resource=envelope.payload.get("target_resource"))
+        if (envelope.payload.get("action") in policy.SENSITIVE_ACTIONS
+                and level != 3):
+            policy.deny_with_audit(
+                store, tenant_id, actor, action, task=task,
+                code="POLICY_DENIED",
+                reason="Sensitive operations are always governance "
+                       "level 3.",
+                target_resource=envelope.payload.get("target_resource"))
+    if envelope.type in _OWNER_ONLY_TYPES and actor.startswith("AGT-") \
+            and task is not None:
+        owner = store.agents.get(task.get("owner_agent_id") or "")
+        owner_code = owner["agent_code"] if owner else None
+        if actor != owner_code:
+            policy.deny_with_audit(
+                store, tenant_id, actor, action, task=task,
+                code="POLICY_DENIED",
+                reason=f"Only the task owner ({owner_code}) may send "
+                       f"{envelope.type.value}.")
+    approval_id = None
+    if (envelope.type is MessageType.TASK_ACK
+            and envelope.payload.get("accepted")):
+        approval_id = envelope.payload.get("approval_id")
+    target = (envelope.payload.get("target_resource")
+              if envelope.type is MessageType.APPROVAL_REQUEST else None)
+    policy.enforce(store, tenant_id, actor, action, task=task,
+                   approval_id=approval_id, target_resource=target)
+
+
+def _consume_execution_approval(store, tenant_id: str,
+                                envelope: AccpEnvelope) -> None:
+    """After an accepted TASK_ACK claims a level 2/3 task, spend
+    the execution approval once. The policy check already
+    validated it; a failure here is a real inconsistency."""
+    if envelope.type is not MessageType.TASK_ACK:
+        return
+    if not envelope.payload.get("accepted"):
+        return
+    if envelope.task_id is None:
+        return
+    task = store.get_task(envelope.task_id, tenant_id)
+    approval_id = envelope.payload.get("approval_id")
+    if task["governance_level"] >= 2 and approval_id:
+        scope_action, scope_resource = policy.execution_scope(task)
+        policy.approvals.consume_approval(
+            store, tenant_id, approval_id, scope_action, scope_resource)
+
+
 def send_message(store, tenant_id: str, raw: dict, actor: str) -> tuple[dict, bool]:
     """Send one ACCP message. Returns (message row, replayed).
 
     Order: validate envelope -> sender must be the caller -> replay
-    check -> route -> Task Engine side effect -> persist + log
-    send/delivery. Any failure before persist means nothing was
-    routed and no side effect ran.
+    check -> Policy Engine -> route -> Task Engine side effect ->
+    persist + log send/delivery. Any failure before persist means
+    nothing was routed and no side effect ran.
     """
     envelope = AccpEnvelope.from_wire(raw, _known_agents(store, tenant_id))
     if envelope.sender != actor:
@@ -180,24 +300,30 @@ def send_message(store, tenant_id: str, raw: dict, actor: str) -> tuple[dict, bo
         return {"id": replayed_wire["message_id"],
                 "organization_id": tenant_id, "wire": replayed_wire,
                 "status": "DELIVERED", "created_at": utcnow()}, True
+    _policy_check(store, tenant_id, envelope, actor)
     route_mod.route(envelope)
     if envelope.task_id is not None:
         # 404 (never 403) when the task is missing or cross-tenant.
         store.get_task(envelope.task_id, tenant_id)
     envelope = _apply_side_effect(store, tenant_id, envelope)
+    _consume_execution_approval(store, tenant_id, envelope)
     row = _persist(store, tenant_id, envelope)
     return row, False
 
 
 def ack_message(store, tenant_id: str, message_id: str, actor: str,
-                accepted: bool, reason: str | None = None) -> tuple[dict, bool]:
+                accepted: bool, reason: str | None = None,
+                approval_id: str | None = None) -> tuple[dict, bool]:
     """Acknowledge a stored TASK_ASSIGN message by id. Builds the
     TASK_ACK envelope (from the named owner, to the Orchestrator,
     in_reply_to = the assignment message) and sends it through the
     normal path, so routing, validation, replay and the claim /
     release side effect all apply exactly once. The ACK's
     idempotency key is deterministic (ack:<message_id>:<actor>) so
-    a repeated ACK replays instead of double-claiming."""
+    a repeated ACK replays instead of double-claiming.
+    Phase 5: `approval_id` carries a recorded Mohamed execution
+    approval for governance level 2/3 tasks; it is required and
+    consumed once, on a successful (accepted) claim."""
     row = store.accp_messages.get(message_id)
     if row is None or row.get("organization_id") != tenant_id:
         raise ApiError(404, "NOT_FOUND", "ACCP message not found.",
@@ -221,7 +347,8 @@ def ack_message(store, tenant_id: str, message_id: str, actor: str,
         "type": MessageType.TASK_ACK.value,
         "task_id": wire.get("task_id"),
         "payload": {"in_reply_to": message_id, "accepted": accepted,
-                    **({"reason": reason} if reason else {})},
+                    **({"reason": reason} if reason else {}),
+                    **({"approval_id": approval_id} if approval_id else {})},
         "requires_ack": False,
         "created_at": utcnow(),
     }

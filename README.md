@@ -1,46 +1,51 @@
-# AI Company — Phase 1: Company Core
+# AI Company — Phase 2: Task Management
 
 A centrally orchestrated, human-governed organization of specialized
 AI agents (SPEC-1.0, frozen in `../your_files/ai-company-phase0-spec/`).
-This repo is **Phase 1 only**: the company exists on paper — six
-agents registered, no real work yet.
+Phase 1 built the Company Core; Phase 2 adds the Task Engine. All
+agents are still mock — no real work runs yet.
 
-> **Local only.** No GitHub push, no Supabase project, no migration
-> executed against a live database, no real Muse account linked, no
-> secrets anywhere in this repo.
+> **Live:** GitHub `SeniorMohamed/ai-company` (main) and Supabase
+> project `ai-company` (ref `ghfykegohoakwrbnvkei`, eu-west-1) hold
+> the Phase 1 core. Migration 003 is SQL only and has NOT been
+> executed against the live database. No real Muse account is linked,
+> no secrets anywhere in this repo.
 
-## What Phase 1 is
+## What Phase 2 is
 
-- **Repo skeleton** per `00101.docx` §11 (apps / core / adapters /
-  protocols / automation / database / security / infrastructure /
-  tests / docs). Only Phase 1 parts are filled; everything else is a
-  placeholder README marked "Phase X — not built yet".
-- **FastAPI core** (`apps/api`, base path `/api/v1`): health,
-  organizations, departments, agents (register / list / get / status /
-  heartbeat), projects (registry only). In-memory store — zero
-  external services, zero credentials to run.
-- **Agent Registry** (`core/agent-manager/registry.py`): the single
-  source of truth for AGT-001 Muse Admin, AGT-002 Muse Coder,
-  AGT-003 Muse n8n, AGT-004 Muse DB, AGT-005 Muse Infra,
-  AGT-006 Muse QA — all `IDLE`, mock/inactive, no provider session.
-- **Supabase schema as SQL only** (`database/migrations/`): the
-  SPEC-1.0 S5 core 6 tables (projects, agents, tasks,
-  task_dependencies, activity_log, approvals) plus organizations,
-  departments, organization_members — with the 10 task states, RLS
-  on all tables, tenant isolation on `organization_id`, and
-  idempotency indexes. **Never executed.**
-- **Seeds** (`database/seeds/001_seed_registry.sql`): the same 6
-  agents, same deterministic UUIDs as the registry.
-- **Tests** (`tests/`): pytest, run locally, no live services.
+- **Task Engine** (`core/task-engine/` + `apps/api/routers/tasks.py`,
+  `approvals.py`): create/list/get/patch tasks, parent/child tasks,
+  priority, due dates, input/expected output/acceptance criteria,
+  attempt_count/max_attempts=3, optimistic concurrency (`version`).
+- **State machine** (the 10 states ONLY, frozen in
+  `core/task-engine/states.py`): illegal moves are 400
+  INVALID_STATE_TRANSITION; every transition is one activity_log row.
+- **Dependencies**: FINISH_TO_START; a task becomes READY only when
+  all dependencies are DONE; cycle detection on create.
+- **Assignment Engine**: score = 0.40*skill + 0.25*availability +
+  0.20*quality - 0.10*load - 0.05*cost, reason recorded per
+  assignment; Admin and QA never execute; atomic claim (second claim
+  is 409 ALREADY_CLAIMED).
+- **Queue**: READY tasks ordered by priority, then created_at.
+- **Lease + heartbeat**: heartbeat expected every 60s, lease
+  15 minutes; stale running tasks go BLOCKED with an event and, at
+  max_attempts, an escalation note for human review.
+- **QA handoff**: submit -> IN_QA_REVIEW; QA APPROVED ->
+  AWAITING_APPROVAL (+ approval record) or REWORK. QA never modifies
+  output and never closes a task.
+- **Approvals**: Mohamed ONLY (`decided_by` must be `mohamed`).
+  Hermes — or any agent or other human — is never an approver.
+  Approvals are single-use, scoped to one action/resource, expire
+  after 24h.
+- **Migration 003** (`database/migrations/003_task_assignments_locks.sql`):
+  `task_assignments` + `execution_locks`, SQL only, not executed.
 
 ## What is deliberately NOT built
 
-- Task Engine, Orchestrator execution, assignment/claim/complete —
-  **Phase 2**.
+- Provider execution / adapters, any real Muse/Hermes/OpenAI account
+  — **Phase 3**, and only after mock-agent tests pass.
 - ACCP protocol implementation — **Phase 4** (spec frozen in SPEC-1.0 S2).
 - Policy Engine, approvals enforcement, audit service — **Phase 5**.
-- Provider adapters, any real Muse/Hermes/OpenAI account — **Phase 3**,
-  and only after mock-agent tests pass.
 - Web dashboard, Telegram bot, n8n workflows — **Phase 6**.
 - Any deployment, domain or hosting — **Phase 6**.
 
@@ -50,7 +55,7 @@ agents registered, no real work yet.
 cd ai-company
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/uvicorn apps.api.main:app --reload --port 8000
+.venv/bin/uvicorn apps.api.main:app --reload --port 8123
 ```
 
 Health: `curl http://127.0.0.1:8000/health`
@@ -76,19 +81,16 @@ database, no credentials.
 
 ## The next gate — human decisions required
 
-Phase 1 is accepted **only after human review** of this repo. After
-acceptance, the following are **separate human decisions** — none of
-them is taken by this build:
+Phase 2 is accepted **only after human review** (Mohamed reviews in
+the morning). After acceptance:
 
-1. **GitHub repo** — owner account and repo name (proposed:
-   `ai-company`). Creating it and pushing this code needs an explicit
-   human go-ahead, per project rules.
-2. **Supabase project** — which email/account owns it, and the project
-   name/region. Only then are `database/migrations/` applied and
-   `database/seeds/` run, and Supabase Auth wired in place of the
-   dev header.
-3. **Pilot project** — the first real project and which agent starts
-   it (open since Phase 0; needed before Phase 3).
-4. **Approvers** — who besides the owner may approve (before Phase 5).
+1. **Migration 003** — a human applies
+   `database/migrations/003_task_assignments_locks.sql` in the
+   Supabase SQL Editor and verifies the two new tables.
+2. **Pilot project** — the first real project and which agent starts
+   it (still open since Phase 0; needed before Phase 3).
+3. **Approver** — decided: Mohamed ONLY. Hermes in future acts only
+   through Mohamed, never as an approver on its own.
 
-Until those are decided, the system stays local, mock and unconnected.
+Phase 3 (provider adapters, mock only) starts only on a human
+go-ahead. No real account is ever linked by a build step.

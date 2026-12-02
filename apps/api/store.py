@@ -54,6 +54,13 @@ class Store:
         self.departments: dict[str, dict] = {}
         self.agents: dict[str, dict] = {}
         self.projects: dict[str, dict] = {}
+        # Phase 2 — Task Engine (SPEC-1.0 S5).
+        self.tasks: dict[str, dict] = {}
+        self.task_dependencies: list[dict] = []
+        self.task_assignments: list[dict] = []
+        self.approvals: dict[str, dict] = {}
+        # Append-only event log (in-memory mirror of activity_log).
+        self.activity_log: list[dict] = []
         # (org_id, endpoint, idempotency_key) -> (body_hash, status, payload)
         self._idempotency: dict[tuple, tuple] = {}
         self._seed()
@@ -76,6 +83,10 @@ class Store:
             row["last_seen_at"] = None
             row["created_at"] = utcnow()
             row["updated_at"] = row["created_at"]
+            # Phase 2 quality history: mock agents start at 0.8.
+            row["quality_score"] = 0.8
+            row["tasks_completed"] = 0
+            row["tasks_reworked"] = 0
             # Mock / inactive: no provider session, no token, no secret.
             row["provider_session"] = None
             self.agents[row["id"]] = row
@@ -136,6 +147,18 @@ class Store:
         if project is None or project["organization_id"] != tenant_id:
             raise ApiError(404, "NOT_FOUND", "Project not found.")
         return project
+
+    def get_task(self, task_id: str, tenant_id: str) -> dict:
+        task = self.tasks.get(task_id)
+        if task is None or task["organization_id"] != tenant_id:
+            raise ApiError(404, "NOT_FOUND", "Task not found.")
+        return task
+
+    def get_approval(self, approval_id: str, tenant_id: str) -> dict:
+        approval = self.approvals.get(approval_id)
+        if approval is None or approval["organization_id"] != tenant_id:
+            raise ApiError(404, "NOT_FOUND", "Approval not found.")
+        return approval
 
     def list_for_tenant(self, table: dict, tenant_id: str) -> list[dict]:
         return [row for row in table.values() if row["organization_id"] == tenant_id]

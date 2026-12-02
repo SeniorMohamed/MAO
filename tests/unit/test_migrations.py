@@ -1,7 +1,8 @@
 """Migration SQL parse checks (no database is ever touched).
 
 These tests read the SQL files and verify the frozen shape from
-SPEC-1.0 S5: 9 tables, the 10 task states, RLS on every table,
+SPEC-1.0 S5: 11 tables (Phase 1 core 9 + Phase 2 task_assignments and
+execution_locks), the 10 task states, RLS on every table,
 mandatory indexes, idempotency, and no credentials in SQL.
 """
 
@@ -14,6 +15,8 @@ SEEDS = pathlib.Path(__file__).resolve().parents[2] / "database" / "seeds"
 EXPECTED_TABLES = {
     "organizations", "departments", "organization_members", "agents",
     "projects", "tasks", "task_dependencies", "activity_log", "approvals",
+    # Phase 2 (003): pulled forward from SPEC-1.0 S5 degree 3.
+    "task_assignments", "execution_locks",
 }
 
 TASK_STATES = {
@@ -33,7 +36,7 @@ def _migration_sql():
     return _sql(*sorted(MIGRATIONS.glob("*.sql")))
 
 
-def test_all_nine_tables_created():
+def test_all_eleven_tables_created():
     sql = _migration_sql()
     created = set(re.findall(r"create table if not exists public\.(\w+)", sql))
     assert created == EXPECTED_TABLES, f"missing={EXPECTED_TABLES - created} extra={created - EXPECTED_TABLES}"

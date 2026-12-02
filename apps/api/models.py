@@ -57,6 +57,83 @@ class ProjectCreate(BaseModel):
     priority: int = Field(default=3, ge=1, le=5)
 
 
+class TaskCreate(BaseModel):
+    project_id: str
+    parent_task_id: str | None = None
+    title: str = Field(min_length=1, max_length=500)
+    description: str | None = None
+    priority: int = Field(default=3, ge=1, le=5)
+    input_data: dict[str, Any] = Field(default_factory=dict)
+    expected_output: dict[str, Any] = Field(default_factory=dict)
+    acceptance_criteria: list[str] = Field(default_factory=list)
+    required_capabilities: list[str] = Field(default_factory=list)
+    depends_on: list[str] = Field(default_factory=list)
+    governance_level: int = Field(default=1, ge=1, le=3)
+    max_attempts: int = Field(default=3, ge=1, le=10)
+    due_at: str | None = None
+
+
+class TaskPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=500)
+    description: str | None = None
+    priority: int | None = Field(default=None, ge=1, le=5)
+    due_at: str | None = None
+    input_data: dict[str, Any] | None = None
+    expected_output: dict[str, Any] | None = None
+    acceptance_criteria: list[str] | None = None
+    governance_level: int | None = Field(default=None, ge=1, le=3)
+    version: int | None = None
+
+
+class AssignIn(BaseModel):
+    agent_id: str | None = None
+    reason: str | None = None
+
+
+class ClaimIn(BaseModel):
+    version: int | None = None
+
+
+class CompleteIn(BaseModel):
+    result_ref: str = Field(min_length=1, max_length=500)
+    result_summary: str = Field(min_length=1, max_length=2000)
+    evidence: list[str] = Field(default_factory=list)
+
+
+class ReviewIn(BaseModel):
+    verdict: str
+    notes: str | None = None
+
+    @field_validator("verdict")
+    @classmethod
+    def _verdict(cls, v):
+        if (v or "").upper() not in ("APPROVED", "REWORK"):
+            raise ValueError("verdict must be APPROVED or REWORK")
+        return v.upper()
+
+
+class TaskEventIn(BaseModel):
+    event_type: str
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class TaskHeartbeatIn(BaseModel):
+    note: str | None = None
+
+
+class ApprovalDecisionIn(BaseModel):
+    decision: str
+    decided_by: str = Field(min_length=1, max_length=200)
+    note: str | None = None
+
+    @field_validator("decision")
+    @classmethod
+    def _decision(cls, v):
+        if (v or "").upper() not in ("APPROVE", "REJECT"):
+            raise ValueError("decision must be APPROVE or REJECT")
+        return v.upper()
+
+
 class HeartbeatIn(BaseModel):
     """Heartbeat body is intentionally empty-ish: the act of calling it
     is the heartbeat. Optional note is recorded nowhere durable in
@@ -95,6 +172,53 @@ def project_view(row: dict) -> dict:
             "name": row["name"], "description": row.get("description"),
             "status": row["status"], "priority": row["priority"],
             "created_at": row["created_at"], "updated_at": row.get("updated_at")}
+
+
+def task_view(row: dict, dependencies: list[str] | None = None) -> dict:
+    return {"id": row["id"], "organization_id": row["organization_id"],
+            "project_id": row["project_id"],
+            "parent_task_id": row.get("parent_task_id"),
+            "title": row["title"], "description": row.get("description"),
+            "status": row["status"], "owner_agent_id": row.get("owner_agent_id"),
+            "priority": row["priority"],
+            "input_data": row.get("input_data") or {},
+            "expected_output": row.get("expected_output") or {},
+            "acceptance_criteria": row.get("acceptance_criteria") or [],
+            "required_capabilities": row.get("required_capabilities") or [],
+            "depends_on": dependencies if dependencies is not None else [],
+            "result_ref": row.get("result_ref"),
+            "result_summary": row.get("result_summary"),
+            "evidence": row.get("evidence") or [],
+            "governance_level": row["governance_level"],
+            "attempt_count": row["attempt_count"],
+            "max_attempts": row["max_attempts"],
+            "lease_until": row.get("lease_until"),
+            "last_heartbeat_at": row.get("last_heartbeat_at"),
+            "version": row["version"], "due_at": row.get("due_at"),
+            "created_at": row["created_at"], "updated_at": row.get("updated_at")}
+
+
+def approval_view(row: dict) -> dict:
+    return {"id": row["id"], "organization_id": row["organization_id"],
+            "task_id": row.get("task_id"), "action": row["action"],
+            "target_resource": row["target_resource"],
+            "governance_level": row["governance_level"],
+            "requested_by": row["requested_by"],
+            "qa_verdict": row.get("qa_verdict"), "status": row["status"],
+            "decided_by": row.get("decided_by"),
+            "decided_at": row.get("decided_at"), "note": row.get("note"),
+            "expires_at": row.get("expires_at"),
+            "created_at": row["created_at"]}
+
+
+def event_view(row: dict) -> dict:
+    return {"id": row["id"], "organization_id": row["organization_id"],
+            "task_id": row.get("task_id"), "agent_id": row.get("agent_id"),
+            "actor_type": row["actor_type"], "event_type": row["event_type"],
+            "from_status": row.get("from_status"),
+            "to_status": row.get("to_status"), "payload": row.get("payload") or {},
+            "idempotency_key": row.get("idempotency_key"),
+            "created_at": row["created_at"]}
 
 
 def list_response(items: list[dict], next_cursor: str | None = None) -> dict:

@@ -1,7 +1,18 @@
-# Database — Phase 1
+# Database — Phase 2
 
-PostgreSQL via Supabase (SPEC-1.0 S5). **SQL files only in Phase 1 —
-nothing is executed, no Supabase project exists.**
+PostgreSQL via Supabase (SPEC-1.0 S5). Live project `ai-company`
+(ref `ghfykegohoakwrbnvkei`, eu-west-1) holds the Phase 1 core;
+**migration 003 is SQL only and has NOT been executed against it.**
+A human applies it in the SQL Editor after Phase 2 is accepted.
+
+- Core 9 tables (Phase 1, live): `organizations`, `departments`,
+  `organization_members`, `agents`, `projects`, `tasks`,
+  `task_dependencies`, `activity_log`, `approvals`.
+- Phase 2 tables (003, SQL only): `task_assignments` (one ACTIVE
+  assignment per task, score + recorded reason) and
+  `execution_locks` (atomic claim lock, 15-minute lease). Both are
+  pulled forward from SPEC-1.0 S5 degree 3; the `tasks` table is
+  unchanged (same columns, same 10 states).
 
 - Core 6 tables: `projects`, `agents`, `tasks`, `task_dependencies`,
   `activity_log`, `approvals` — see `database/migrations/001_init_core.sql`.

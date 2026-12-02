@@ -58,8 +58,10 @@ def test_projects_registry_only(client, headers):
     assert [p["name"] for p in listed["items"]] == ["Pilot"]
 
 
-def test_no_task_endpoints_in_phase1(client, headers):
-    # Task Engine is Phase 2 — no task route may exist yet.
-    assert client.get("/api/v1/tasks", headers=headers).status_code == 404
-    assert client.post("/api/v1/tasks", json={"title": "x"},
-                       headers=headers).status_code == 404
+def test_task_endpoints_exist_in_phase2(client, headers):
+    # Task Engine is Phase 2 — the task routes exist now.
+    assert client.get("/api/v1/tasks", headers=headers).status_code == 200
+    assert client.get("/api/v1/tasks/queue", headers=headers).status_code == 200
+    assert client.get("/api/v1/approvals", headers=headers).status_code == 200
+    assert client.get("/api/v1/events/stream", headers=headers).status_code == 200
+    assert client.get("/api/v1/reports/operations", headers=headers).status_code == 200

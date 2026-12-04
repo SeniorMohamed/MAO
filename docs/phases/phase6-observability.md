@@ -88,7 +88,7 @@ tests and gate below. Base: Phase 5 at cba9282, local tree clean.
    Telegram updates is a Phase 7 decision.
 3. **n8n workflows** (`automation/n8n/notify-*.json`, six files):
    Webhook in → Telegram message out, one per event type,
-   webhook paths `ai-company/<event>`. ALL exported DISABLED
+   webhook paths `mao/<event>`. ALL exported DISABLED
    (`"active": false`). Telegram credential is a placeholder
    (`id: null`) to configure in the n8n UI. NEVER activated in
    Phase 6, never by code — activation is Mohamed's decision in

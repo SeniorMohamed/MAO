@@ -1,6 +1,6 @@
 # ACCP/1.0 — Phase 4 status: IMPLEMENTED
 
-The AI Company Communication Protocol (SPEC-1.0 S2) is implemented
+The MAO Communication Protocol (SPEC-1.0 S2) is implemented
 in `protocols/accp/` and wired to `POST /api/v1/accp/messages`
 (see `apps/api/routers/accp.py`).
 

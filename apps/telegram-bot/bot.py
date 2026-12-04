@@ -95,7 +95,7 @@ def status_text(api_base: str, org_id: str) -> str:
     health = _api_get(api_base, org_id, "/api/v1/health/agents")
     report = _api_get(api_base, org_id, "/api/v1/reports/operations")
     lines = [
-        "AI Company — status",
+        "MAO — status",
         f"Agents: {health['agents_total']} total, "
         f"{health['stale_agents']} with stale heartbeat, "
         f"{health['stale_lease_count']} stale lease(s).",
@@ -114,7 +114,7 @@ def status_text(api_base: str, org_id: str) -> str:
 def tasks_text(api_base: str, org_id: str) -> str:
     """Reply to /tasks: task counts by state (the 10 states)."""
     report = _api_get(api_base, org_id, "/api/v1/reports/operations")
-    lines = ["AI Company — tasks by state"]
+    lines = ["MAO — tasks by state"]
     for state, count in report["by_status"].items():
         lines.append(f"  {state}: {count}")
     return "\n".join(lines)
@@ -137,7 +137,7 @@ def approvals_text(api_base: str, org_id: str) -> str:
 
 
 def help_text() -> str:
-    return ("AI Company operations bot — read-only.\n"
+    return ("MAO operations bot — read-only.\n"
             "/status — agent health + operations summary\n"
             "/tasks — task counts by state\n"
             "/approvals — approvals pending Mohamed's decision\n"

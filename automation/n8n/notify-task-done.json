@@ -1,10 +1,10 @@
 {
-  "name": "AI Company \u2014 Notify Task Done",
+  "name": "MAO \u2014 Notify Task Done",
   "nodes": [
     {
       "parameters": {
         "httpMethod": "POST",
-        "path": "ai-company/task-done",
+        "path": "mao/task-done",
         "responseMode": "onReceived",
         "options": {}
       },
@@ -60,7 +60,7 @@
   },
   "tags": [
     {
-      "name": "ai-company"
+      "name": "mao"
     },
     {
       "name": "notification-only"

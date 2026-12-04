@@ -1,4 +1,4 @@
-# Scaling Notes — AI Company (Phase 7)
+# Scaling Notes — MAO (Phase 7)
 
 The system is a **modular monolith** by design (SPEC-1.0): one
 API process, with the split points already in the skeleton. Phase 7

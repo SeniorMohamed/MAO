@@ -1,4 +1,4 @@
-# AI Company — Phase 1 local compose. API ONLY.
+# MAO — Phase 1 local compose. API ONLY.
 # No database service: there is no Supabase project yet and the
 # migrations are SQL files only. The API runs on the in-memory store.
 services:

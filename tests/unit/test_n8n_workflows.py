@@ -34,7 +34,7 @@ def test_every_workflow_parses_and_is_disabled():
     for path in _workflows():
         workflow = json.loads(path.read_text())
         assert workflow["active"] is False, f"{path.name} is not disabled"
-        assert workflow["name"].startswith("AI Company — Notify ")
+        assert workflow["name"].startswith("MAO — Notify ")
         assert len(workflow["nodes"]) == 2
         assert workflow["connections"], f"{path.name} has no connections"
 
@@ -48,7 +48,7 @@ def test_workflows_are_webhook_in_to_telegram_out_only():
         assert set(types) <= ALLOWED_NODE_TYPES
         webhook, telegram = workflow["nodes"]
         assert webhook["parameters"]["httpMethod"] == "POST"
-        assert webhook["parameters"]["path"].startswith("ai-company/")
+        assert webhook["parameters"]["path"].startswith("mao/")
         assert telegram["parameters"]["text"] == "={{ $json.text }}"
         assert telegram["parameters"]["chatId"] == "={{ $json.chat_id }}"
         # The Telegram node sends plain text: no buttons, no

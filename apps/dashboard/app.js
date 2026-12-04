@@ -1,4 +1,4 @@
-/* AI Company dashboard — Phase 6, read-only.
+/* MAO dashboard — Phase 6, read-only.
  *
  * Fetches ONLY GET /api/v1/... endpoints, with the tenant header.
  * No POST/PUT/PATCH/DELETE anywhere in this file, no direct database

@@ -8,12 +8,12 @@ in Phase 6.**
 
 | File | Webhook path | Sends |
 |---|---|---|
-| `notify-task-assigned.json` | `ai-company/task-assigned` | Task assigned |
-| `notify-task-blocked.json` | `ai-company/task-blocked` | Task blocked |
-| `notify-qa-verdict.json` | `ai-company/qa-verdict` | QA verdict |
-| `notify-approval-requested.json` | `ai-company/approval-requested` | Approval requested |
-| `notify-approval-decided.json` | `ai-company/approval-decided` | Approval decided |
-| `notify-task-done.json` | `ai-company/task-done` | Task DONE |
+| `notify-task-assigned.json` | `mao/task-assigned` | Task assigned |
+| `notify-task-blocked.json` | `mao/task-blocked` | Task blocked |
+| `notify-qa-verdict.json` | `mao/qa-verdict` | QA verdict |
+| `notify-approval-requested.json` | `mao/approval-requested` | Approval requested |
+| `notify-approval-decided.json` | `mao/approval-decided` | Approval decided |
+| `notify-task-done.json` | `mao/task-done` | Task DONE |
 
 Each workflow is exactly two nodes: **Webhook in → Telegram
 message**. The webhook receives the payload

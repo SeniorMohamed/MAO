@@ -1,4 +1,4 @@
-# AI Company — Phase 7 production compose profile.
+# MAO — Phase 7 production compose profile.
 #
 # This file is the PRODUCTION profile only. The dev profile stays in
 # docker-compose.yml (bind-mounted source, port 8000, no hardening).
@@ -42,7 +42,7 @@ services:
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.api
-    image: ai-company-api:phase7
+    image: mao-api:phase7
     restart: unless-stopped
     user: "10001:10001"
     read_only: true

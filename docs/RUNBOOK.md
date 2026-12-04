@@ -1,4 +1,4 @@
-# Runbook — AI Company API (Phase 7)
+# Runbook — MAO API (Phase 7)
 
 Operator: Mohamed. Everything in this runbook is read-only or
 reversible unless it says otherwise. Nothing here deploys, pays,
@@ -67,7 +67,7 @@ H="X-Organization-Id: ea66e488-abf7-5321-85f5-8592bb0464a0"
 
 # 1. Liveness — the process answers.
 curl -s $BASE/health
-# -> {"status": "ok", "service": "ai-company-api", "version": "0.7.0-phase7", "spec": "SPEC-1.0"}
+# -> {"status": "ok", "service": "mao-api", "version": "0.7.0-phase7", "spec": "SPEC-1.0"}
 
 # 2. Readiness — the API can reach its store.
 curl -s $BASE/api/v1/health/ready

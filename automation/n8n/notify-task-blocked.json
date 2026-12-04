@@ -1,10 +1,10 @@
 {
-  "name": "AI Company \u2014 Notify Task Blocked",
+  "name": "MAO \u2014 Notify Task Blocked",
   "nodes": [
     {
       "parameters": {
         "httpMethod": "POST",
-        "path": "ai-company/task-blocked",
+        "path": "mao/task-blocked",
         "responseMode": "onReceived",
         "options": {}
       },
@@ -60,7 +60,7 @@
   },
   "tags": [
     {
-      "name": "ai-company"
+      "name": "mao"
     },
     {
       "name": "notification-only"

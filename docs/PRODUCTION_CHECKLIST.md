@@ -1,4 +1,4 @@
-# Production Checklist — AI Company (Phase 7)
+# Production Checklist — MAO (Phase 7)
 
 Every item is either CHECKED (verified in this repo / on the live
 project) or OPEN with an owner. An OPEN item blocks deployment

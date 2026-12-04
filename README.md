@@ -1,4 +1,4 @@
-# AI Company — Phase 7: Production readiness (no deploy)
+# MAO — Multi-Agent Orchestration (Phase 7: Production readiness, no deploy)
 
 A centrally orchestrated, human-governed organization of specialized
 AI agents (SPEC-1.0, frozen in `../your_files/ai-company-phase0-spec/`).
@@ -13,11 +13,32 @@ endpoint; Phase 7 prepares production deployment — prod compose
 profile, readiness checks, backup/restore notes, security
 checklist, scaling notes, runbook. **Nothing is deployed.**
 
-> **Live:** GitHub `SeniorMohamed/ai-company` (main) and Supabase
+> **Live:** GitHub `SeniorMohamed/MAO` (main) and Supabase
 > project `ai-company` (ref `ghfykegohoakwrbnvkei`, eu-west-1) hold
 > the Phase 1 core. Migration 003 is SQL only and has NOT been
 > executed against the live database. No real Muse account is linked,
 > no secrets anywhere in this repo.
+
+## MAO tool set
+
+Multi-Agent Orchestration runs on nine tools (Phase 3 adapters are
+**mock only** — no real account for any of them is linked, and no
+live call is made):
+
+- Hermes
+- ZeroClaw
+- QwenPaw
+- Codex
+- Claude Code
+- OpenClaw
+- Orca
+- DeerFlow
+- CrewAI
+
+The six registered agents (AGT-001 Muse Admin, AGT-002 Muse Coder,
+AGT-003 Muse n8n, AGT-004 Muse DB, AGT-005 Muse Infra, AGT-006
+Muse QA), the 10-state machine, and the governance rules in
+SPEC-1.0 are unchanged by the rename. Approver is Mohamed ONLY.
 
 ## What Phase 2 is
 
@@ -317,7 +338,7 @@ database, no credentials.
 | 7 — Production readiness (no deploy) | Implemented — **ready to deploy, NOT deployed** | 203 |
 
 **What is live vs not:** live = the GitHub repo
-(`SeniorMohamed/ai-company`, main) and the Supabase project
+(`SeniorMohamed/MAO`, main) and the Supabase project
 `ai-company` (migrations 001+002+seed only). NOT live = the API
 (local only), the dashboard (local only, served by the API),
 the Telegram bot (no polling/webhook), the n8n workflows (all

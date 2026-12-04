@@ -1,4 +1,4 @@
-# AI Company API — Phase 1 (pinned to what was installed and tested locally)
+# MAO API — Phase 1 (pinned to what was installed and tested locally)
 fastapi>=0.115,<0.200
 uvicorn[standard]>=0.30,<1.0
 httpx>=0.27,<0.30

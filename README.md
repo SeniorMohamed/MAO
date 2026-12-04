@@ -12,7 +12,7 @@
 
 MAO runs on nine orchestration tools, with six registered agents, a frozen 10-state task machine, and governance that puts every consequential decision in Mohamed's hands. **Nothing is deployed.**
 
-> **Live:** GitHub `SeniorMohamed/MAO` (main) and Supabase project `ai-company` (ref `ghfykegohoakwrbnvkei`, eu-west-1) hold the Phase 1 core. Migration 003 is SQL only and has NOT been executed against the live database. No real Muse account is linked, no secrets anywhere in this repo.
+> **Live:** GitHub `SeniorMohamed/MAO` (main) and Supabase project `ai-company` (ref `ghfykegohoakwrbnvkei`, eu-west-1) hold the Phase 1 core. Migrations 003 + 004 were applied live on 2026-12-04 and verified: 11 tables in public, `task_assignments` + `execution_locks` with RLS on, `approvals.consumed_at` present and status check allows CONSUMED, 6 agents all IDLE. No real Muse account is linked, no secrets anywhere in this repo.
 
 ## Contents
 
@@ -58,7 +58,7 @@ The six registered agents, the 10-state machine, and the governance rules in SPE
 | Phase | Status | Tests |
 |---|---|---|
 | 0 — Spec (SPEC-1.0) | Frozen | — |
-| 1 — Company Core | Implemented, live on GitHub + Supabase (001+002+seed) | count not recorded |
+| 1 — Company Core | Implemented, live on GitHub + Supabase (001–004 + seed, 11 tables verified live 2026-12-04) | count not recorded |
 | 2 — Task Engine | Implemented | 63 |
 | 3 — Provider Adapters (mock only) | Implemented | 87 |
 | 4 — ACCP/1.0 | Implemented | 146 |
@@ -66,7 +66,7 @@ The six registered agents, the 10-state machine, and the governance rules in SPE
 | 6 — Observability (read-only) | Implemented | 189 |
 | 7 — Production readiness (no deploy) | Implemented — **ready to deploy, NOT deployed** | 203 |
 
-**What is live vs not:** live = the GitHub repo (`SeniorMohamed/MAO`, main) and the Supabase project `ai-company` (migrations 001+002+seed only). NOT live = the API (local only), the dashboard (local only, served by the API), the Telegram bot (no polling/webhook), the n8n workflows (all DISABLED), any production host, domain, or real provider account. Migrations 003 + 004 are SQL only, unapplied on live Supabase.
+**What is live vs not:** live = the GitHub repo (`SeniorMohamed/MAO`, main) and the Supabase project `ai-company` (migrations 001–004 + seed, 11 tables verified live 2026-12-04). NOT live = the API (local only), the dashboard (local only, served by the API), the Telegram bot (no polling/webhook), the n8n workflows (all DISABLED), any production host, domain, or real provider account. Migrations 003 + 004 were applied live on 2026-12-04 and verified.
 
 ## Phase 2 — Task Engine
 
@@ -78,7 +78,7 @@ The six registered agents, the 10-state machine, and the governance rules in SPE
 - **Lease + heartbeat**: heartbeat expected every 60s, lease 15 minutes; stale running tasks go BLOCKED with an event and, at max_attempts, an escalation note for human review.
 - **QA handoff**: submit -> IN_QA_REVIEW; QA APPROVED -> AWAITING_APPROVAL (+ approval record) or REWORK. QA never modifies output and never closes a task.
 - **Approvals**: Mohamed ONLY (`decided_by` must be `mohamed`). Hermes — or any agent or other human — is never an approver. Approvals are single-use, scoped to one action/resource, expire after 24h.
-- **Migration 003** (`database/migrations/003_task_assignments_locks.sql`): `task_assignments` + `execution_locks`, SQL only, not executed.
+- **Migration 003** (`database/migrations/003_task_assignments_locks.sql`): `task_assignments` + `execution_locks`, applied live 2026-12-04, verified.
 
 ## Phase 3 — Provider Adapters (mock only)
 
@@ -107,7 +107,7 @@ The six registered agents, the 10-state machine, and the governance rules in SPE
 - **Governance levels**: level 1 needs nothing to start; level 2 needs a recorded Mohamed approval before execution starts (claim / rework resume), consumed once; level 3 needs that approval AND a QA verdict on it. A task's governance_level can be raised, never lowered. A level 3 task cannot reach DONE without a recorded Mohamed decision (Phase 2 close path, unchanged — level 1 also still closes through it; see `docs/phases/phase5-policy.md`).
 - **Enforcement points**: every mutating task endpoint, adapter execute, and every ACCP send (per-type action, owner-only types, APPROVAL_REQUEST level rules). A request that skips the check is a bug; tests assert the check runs.
 - **Audit** (`security/audit/audit.py`): every decision, allow AND deny, is one POLICY_ALLOW / POLICY_DENY row in the append-only activity_log (actor, action, target, level, decision, reason, approval id). Read via `GET /api/v1/audit/policy` (filters: decision, actor, action, task_id) or `GET /events/stream?event_type=POLICY_DENY`. The task state-history endpoints exclude POLICY_* rows by default so the Phase 2 exact event sequence is unchanged.
-- **Migration 004** (`database/migrations/004_policy_consumed_status.sql`): adds `CONSUMED` to the approvals status check + `consumed_at`, SQL only, not executed.
+- **Migration 004** (`database/migrations/004_policy_consumed_status.sql`): adds `CONSUMED` to the approvals status check + `consumed_at`, applied live 2026-12-04, verified.
 - **Approver is Mohamed ONLY** — no second approver, no approver group, no delegation to Hermes or any agent, no policy change at runtime by an agent.
 
 ## Phase 6 — Observability (read-only)
@@ -122,7 +122,7 @@ The six registered agents, the 10-state machine, and the governance rules in SPE
 
 - **Production compose profile** (`docker-compose.prod.yml`): API only, restart `unless-stopped`, non-root user `10001:10001`, read-only root filesystem + `/tmp` tmpfs, no host network, no bind-mounted source, healthcheck on `/health`. Dev profile (`docker-compose.yml`) unchanged. NOT Docker-tested: no Docker CLI on the build VM (YAML parse + unit tests only — build/run on the deployment host first).
 - **Readiness** (`GET /api/v1/health/ready`): verifies the API can reach its store (`store_backend: in-memory` in dev; 503 while unreachable). Liveness stays `GET /health`. App version `0.7.0-phase7`.
-- **Security checklist** (`docs/PRODUCTION_CHECKLIST.md`): RLS verified live (Phase 1); secrets grep clean; no service-role key in the repo; tenant isolation 404-not-403; activity_log append-only; approval Mohamed-only; n8n DISABLED; dashboard not public. OPEN (owner Mohamed): migrations 003+004 unapplied, Supabase Auth unwired, prod compose untested in Docker, alert thresholds unapproved.
+- **Security checklist** (`docs/PRODUCTION_CHECKLIST.md`): RLS verified live (Phase 1); secrets grep clean; no service-role key in the repo; tenant isolation 404-not-403; activity_log append-only; approval Mohamed-only; n8n DISABLED; dashboard not public. OPEN (owner Mohamed): Supabase Auth unwired, prod compose untested in Docker, alert thresholds unapproved. Migrations 003 + 004 were applied live 2026-12-04 and verified (11 tables).
 - **Backup/restore** (`infrastructure/deployment/BACKUP_RESTORE.md`): export command, 9 core tables + 003/004 additions, restore order 001 → 002 → seed → 003 → 004 → data, RLS re-check SQL. No backup run in Phase 7.
 - **Scaling** (`docs/SCALING.md`): split points already in the skeleton (API / Task Engine / Adapters / ACCP / Policy Engine); scales first: Task Engine workers, then adapters; does NOT scale by adding agents: approvals — one human.
 - **Runbook** (`docs/RUNBOOK.md`): start/stop/restart, unpause, verify-after-restart, stuck-task recovery, stop-everything. Correction recorded there: the design note's "BLOCKED → REWORK → reassign" does not exist in the frozen 10-state machine — the real path is BLOCKED → ASSIGNED → claim (or release → READY → reassign, or Mohamed-only cancel).
@@ -167,7 +167,7 @@ Phases 0–7 are complete. **Nothing after Phase 7 runs without Mohamed's explic
 1. **Pilot project** — the first real project and which agent starts it (still open since Phase 0).
 2. **Production scope/hosting** — where the API runs (open since Phase 0; Phase 7 prepared the profile, it did not choose the host).
 3. **n8n activation** — whether to activate the six DISABLED notification workflows (n8n UI, his decision).
-4. **Supabase Auth wiring** — whether to wire the live Supabase project into the API (currently in-memory store + tenant header; SQL-only migrations + seeds, applied 2026-12-02).
-5. **Migrations 003 + 004** — a human applies them in the Supabase SQL Editor and verifies the tables/status.
+4. **Supabase Auth wiring** — whether to wire the live Supabase project into the API (currently in-memory store + tenant header; migrations 001+002+seed applied 2026-12-02, migrations 003+004 applied live 2026-12-04, verified 11 tables).
+5. **Migrations 003 + 004** — DONE: applied live in the Supabase SQL Editor on 2026-12-04 and verified (11 tables, RLS on, `consumed_at` present, 6 agents IDLE).
 6. **Level-1 auto-close question (Phase 5)** — whether a level-1 task may close without a recorded Mohamed decision (currently it still closes through the Phase 2 close path).
 7. **Approver** — decided: Mohamed ONLY. Hermes in future acts only through Mohamed, never as an approver on its own.
